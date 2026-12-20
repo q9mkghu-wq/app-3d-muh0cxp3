@@ -57,6 +57,7 @@ select{font:inherit;font-size:13px;color:var(--ink);background:var(--room);borde
 .chip:hover{border-color:var(--accent);color:var(--accent)}
 .check{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink2);white-space:nowrap}
 main{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px;padding:14px 20px 24px}
+.views{grid-column:1;grid-row:1}.below{grid-column:2;grid-row:1/span 2;align-self:start}#photoCard{grid-column:1;grid-row:2;min-width:0}
 .views{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;min-width:0}
 .pane{background:var(--sheet);border:1px solid var(--rule);border-radius:6px;overflow:hidden;display:flex;flex-direction:column;min-width:0;position:relative}
 .pick{display:inline-flex;border:1px solid var(--rule);border-radius:16px;overflow:hidden;font-weight:400}
@@ -111,7 +112,13 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .pane.full .pane-h .btn{font-size:14px!important;padding:7px 14px!important}
 html.full3d,html.full3d body{overflow:hidden}
 .below{display:flex;flex-direction:column;gap:14px;min-width:0}
-.ph-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.ph-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:14px}
+.ph-fig{display:block;width:100%;padding:0;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:#111;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.ph-box{position:relative;line-height:0}
+.ph-box img{width:100%;height:auto;display:block;max-height:70vh;object-fit:contain}
+.ph-box .mk{width:40px;height:40px;font-size:21px;line-height:34px;cursor:pointer}
+.ph-fig .cap2{display:block;background:var(--sheet);color:var(--ink);font-size:14px;padding:8px 12px;line-height:1.4;border-top:1px solid var(--rule)}
+.ph-fig .cap2 .muted{font-size:12px}
 .ph-list:empty::after{content:'아직 사진이 없어요.';color:var(--ink2);font-size:13px}
 .ph-th{position:relative;border:1px solid var(--rule);border-radius:6px;overflow:hidden;cursor:pointer;background:#000;padding:0;aspect-ratio:4/3}
 .ph-th img{width:100%;height:100%;object-fit:cover;display:block}
@@ -182,7 +189,7 @@ kbd{font:inherit;font-size:11.5px;border:1px solid var(--rule);border-bottom-wid
 .srow .sum{color:var(--ink2);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srow .acts{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
 .srow .acts .btn{padding:4px 8px;font-size:12px}
-@media (max-width:1400px){main{grid-template-columns:minmax(0,1fr)}.below{display:grid;grid-template-columns:1fr 1fr}#plan,#three{height:clamp(380px,calc(100vh - 300px),640px)}}
+@media (max-width:1400px){main{grid-template-columns:minmax(0,1fr)}.views,.below,#photoCard{grid-column:1;grid-row:auto}.views{order:0}#photoCard{order:1}.below{order:2}.below{display:grid;grid-template-columns:1fr 1fr}#plan,#three{height:clamp(380px,calc(100vh - 300px),640px)}}
 @media (max-width:1100px){.views{grid-template-columns:minmax(0,1fr)}.sep{display:none}}
 @media (max-width:820px){.srow{grid-template-columns:1fr 1fr}.srow .sum,.srow .acts{grid-column:1/-1}.srow .acts{justify-content:flex-start}.top{padding:12px 16px}.top p{display:none}h1{font-size:18px;white-space:normal}.bar{padding:0 14px}.grp,.grp.grow{flex:1 1 100%}
  main{padding:12px 12px 24px}.below{grid-template-columns:1fr}#plan{height:62vw;min-height:280px;max-height:420px}#three{height:70vw;min-height:300px;max-height:440px}
@@ -292,11 +299,11 @@ kbd{font:inherit;font-size:11.5px;border:1px solid var(--rule);border-bottom-wid
   <div class="below">
     <div class="card" id="selPanel"></div>
     <div class="card"><h3>구성 목록과 예상 금액</h3><div id="parts"></div></div>
-    <div class="card" id="photoCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">현장 사진</h3>
-      <label class="btn primary ph-add" style="display:inline-flex;align-items:center;gap:4px">＋ 사진 추가<input id="photoIn" type="file" accept="image/*" multiple hidden></label></div>
-      <p class="muted" style="margin:6px 0 10px">사진을 누르면 A·B·C·D 벽 표시를 붙일 수 있어요. 사진은 이 기기에만 저장돼요.</p>
-      <div id="photoList" class="ph-list"></div></div>
   </div>
+    <section class="card" id="photoCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">현장 사진</h3>
+      <label class="btn primary ph-add" style="display:inline-flex;align-items:center;gap:4px">＋ 사진 추가<input id="photoIn" type="file" accept="image/*" multiple hidden></label></div>
+      <p class="muted" style="margin:6px 0 10px">사진을 누르면 A·B·C·D 벽 글자를 붙이거나 고칠 수 있어요. 사진은 이 기기에만 저장돼요.</p>
+      <div id="photoList" class="ph-list"></div></section>
 </main>
 <div class="robar" id="robar" hidden><div><b>공유받은 배치예요 (보기 전용)</b><span id="roMeta"></span></div><button class="btn primary" id="unlockBtn">비밀번호 넣고 수정하기</button></div>
 <dialog id="shareDlg" aria-labelledby="shareTitle">
@@ -1504,7 +1511,7 @@ const phLet=side=>WALLS[side]||'?';
 async function loadPhotos(){photos=(await PH.all()).sort((a,b)=>a.at-b.at);renderPhotos()}
 function renderPhotos(){phUrls.forEach(u=>URL.revokeObjectURL(u));phUrls=[];const el=$('photoList');if(!el)return;
   el.innerHTML=photos.map((p,i)=>{const u=URL.createObjectURL(p.blob);phUrls.push(u);const ls=[...new Set((p.marks||[]).map(m=>m.side))].sort((a,b)=>phLet(a)<phLet(b)?-1:1);
-    return `<button class="ph-th" data-ph="${i}" aria-label="현장 사진 ${i+1} 열기"><img src="${u}" alt=""><span class="ls">${ls.map(sd=>`<span class="mk ${phLet(sd)==='A'?'a':''}">${phLet(sd)}</span>`).join('')}</span>${p.memo?`<span class="cap">${esc(p.memo)}</span>`:''}</button>`}).join('')}
+    return `<button class="ph-fig" data-ph="${i}" aria-label="현장 사진 ${i+1} 열어서 벽 글자 고치기"><span class="ph-box"><img src="${u}" alt="현장 사진 ${i+1}">${(p.marks||[]).map(m=>`<span class="mk ${phLet(m.side)==='A'?'a':''}" style="left:${m.x*100}%;top:${m.y*100}%">${phLet(m.side)}</span>`).join('')}</span><span class="cap2"><b>사진 ${i+1}</b>${ls.length?` · ${ls.map(phLet).join('·')} 벽`:''}${p.memo?` — ${esc(p.memo)}`:''} <span class="muted">(누르면 고칠 수 있어요)</span></span></button>`}).join('')}
 async function shrink(file){const bmp=await createImageBitmap(file);const k=Math.min(1,1800/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
   c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.86))}
 $('photoIn').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';let n=0;
