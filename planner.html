@@ -111,6 +111,30 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .pane.full .pane-h .btn{font-size:14px!important;padding:7px 14px!important}
 html.full3d,html.full3d body{overflow:hidden}
 .below{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ph-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.ph-list:empty::after{content:'아직 사진이 없어요.';color:var(--ink2);font-size:13px}
+.ph-th{position:relative;border:1px solid var(--rule);border-radius:6px;overflow:hidden;cursor:pointer;background:#000;padding:0;aspect-ratio:4/3}
+.ph-th img{width:100%;height:100%;object-fit:cover;display:block}
+.ph-th .cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:11.5px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.ph-th .ls{position:absolute;top:5px;left:5px;display:flex;gap:3px}
+.mk{position:absolute;transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;background:#1C1A17;color:#fff;border:3px solid #fff;font:700 24px/40px system-ui,sans-serif;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.45);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.mk.a{background:#B8442C}
+.mk.on{outline:3px solid #FFD43B;outline-offset:2px}
+.ph-th .mk{position:static;transform:none;width:20px;height:20px;font-size:11px;line-height:16px;border-width:2px;box-shadow:none}
+.ph-dlg{max-width:none;width:100vw;height:100vh;height:100dvh;max-height:none;border-radius:0;margin:0;display:none;flex-direction:column;background:#111;color:#fff}
+.ph-dlg[open]{display:flex}
+.ph-top,.ph-bot{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#1C1A17;flex-wrap:wrap}
+.ph-top .muted{color:#bbb}
+.ph-tools{display:flex;gap:6px}
+.ph-tools button{width:46px;height:46px;border-radius:50%;border:3px solid transparent;background:#3a3a3a;color:#fff;font:700 21px system-ui,sans-serif;cursor:pointer}
+.ph-tools button.a{background:#B8442C}
+.ph-tools button[aria-pressed="true"]{border-color:#FFD43B}
+.ph-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px;overflow:hidden}
+.ph-stage{position:relative;touch-action:none;line-height:0}
+.ph-stage img{max-width:calc(100vw - 16px);max-height:calc(100dvh - 150px);display:block;user-select:none;-webkit-user-select:none;pointer-events:none}
+.ph-bot input{flex:1;font:inherit;font-size:15px;padding:9px 10px;border-radius:6px;border:1px solid #555;background:#222;color:#fff}
+@media (max-width:640px){.ph-hint{display:none}}
+.readonly #photoCard{display:none}
 .card{background:var(--sheet);border:1px solid var(--rule);border-radius:6px;padding:14px 16px}
 h3{font-size:13.5px;font-weight:600;margin:0 0 10px}
 h4{font-size:12.5px;font-weight:600;margin:12px 0 4px;color:var(--ink2)}
@@ -268,6 +292,10 @@ kbd{font:inherit;font-size:11.5px;border:1px solid var(--rule);border-bottom-wid
   <div class="below">
     <div class="card" id="selPanel"></div>
     <div class="card"><h3>구성 목록과 예상 금액</h3><div id="parts"></div></div>
+    <div class="card" id="photoCard"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">현장 사진</h3>
+      <label class="btn primary ph-add" style="display:inline-flex;align-items:center;gap:4px">＋ 사진 추가<input id="photoIn" type="file" accept="image/*" multiple hidden></label></div>
+      <p class="muted" style="margin:6px 0 10px">사진을 누르면 A·B·C·D 벽 표시를 붙일 수 있어요. 사진은 이 기기에만 저장돼요.</p>
+      <div id="photoList" class="ph-list"></div></div>
   </div>
 </main>
 <div class="robar" id="robar" hidden><div><b>공유받은 배치예요 (보기 전용)</b><span id="roMeta"></span></div><button class="btn primary" id="unlockBtn">비밀번호 넣고 수정하기</button></div>
@@ -281,6 +309,19 @@ kbd{font:inherit;font-size:11.5px;border:1px solid var(--rule);border-bottom-wid
     <div id="shOut" hidden><label class="field">만든 링크<input id="shLink" readonly></label><p class="muted" id="shLen"></p></div>
     <div class="acts" style="justify-content:flex-end;margin-top:10px"><button class="btn" value="close">닫기</button><button class="btn" type="button" id="shCopy" hidden>링크 복사</button><button class="btn" type="button" id="shNative" hidden>공유하기</button><button class="btn primary" type="button" id="shMake">링크 만들기</button></div>
   </form>
+</dialog>
+<dialog id="photoDlg" class="ph-dlg" aria-label="현장 사진에 벽 표시">
+  <div class="ph-top">
+    <div class="ph-tools" role="group" aria-label="붙일 벽 글자"></div>
+    <span class="muted ph-hint">사진을 누르면 글자가 붙어요. 글자는 끌어서 옮겨요.</span>
+    <span style="flex:1"></span>
+    <button class="btn" id="phDelMark" disabled>글자 지우기</button>
+    <button class="btn" id="phSave">사진 저장·보내기</button>
+    <button class="btn" id="phDel">사진 삭제</button>
+    <button class="btn primary" id="phClose">닫기</button>
+  </div>
+  <div class="ph-wrap"><div class="ph-stage" id="phStage"><img id="phImg" alt="현장 사진"></div></div>
+  <div class="ph-bot"><input id="phMemo" type="text" maxlength="200" placeholder="메모 (예: 창문 쪽 벽, 콘센트 위치)" aria-label="사진 메모"></div>
 </dialog>
 <dialog id="priceDlg" aria-labelledby="priceTitle">
   <form method="dialog" class="dlg">
@@ -466,7 +507,7 @@ function applyAWall(){const k=((S.aw|0)%4+4)%4;SIDES.forEach((sd,i)=>WALLS[sd]='
   DIR[0]=`${WALLS.top} 벽을 등지고 있어요`;DIR[90]=`${WALLS.right} 벽을 등지고 있어요`;DIR[180]=`${WALLS.bottom} 벽을 등지고 있어요`;DIR[270]=`${WALLS.left} 벽을 등지고 있어요`;
   CDIR[0]=`${WALLS.left}·${WALLS.top} 벽 모서리용`;CDIR[90]=`${WALLS.top}·${WALLS.right} 벽 모서리용`;CDIR[180]=`${WALLS.right}·${WALLS.bottom} 벽 모서리용`;CDIR[270]=`${WALLS.bottom}·${WALLS.left} 벽 모서리용`}
 applyAWall();
-function setAWall(k){if(READONLY)return;snapshot();S.aw=((k%4)+4)%4;applyAWall();buildRoom();refreshAll();toast(`평면도 ${['위쪽','오른쪽','아래쪽','왼쪽'][S.aw]} 벽을 A 벽으로 정했어요`)}
+function setAWall(k){if(READONLY)return;snapshot();S.aw=((k%4)+4)%4;applyAWall();buildRoom();refreshAll();if(typeof renderPhotos==='function')renderPhotos();toast(`평면도 ${['위쪽','오른쪽','아래쪽','왼쪽'][S.aw]} 벽을 A 벽으로 정했어요`)}
 const getO=id=>(S.openings||[]).find(o=>o.id===id);
 const wallLen=w=>w==='top'||w==='bottom'?S.room.w:S.room.d;
 function opZone(op,d){const RW=S.room.w,RD=S.room.d,a=op.pos,b=op.w;return op.wall==='top'?{x:a,y:0,w:b,h:d}:op.wall==='bottom'?{x:a,y:RD-d,w:b,h:d}:op.wall==='left'?{x:0,y:a,w:d,h:b}:{x:RW-d,y:a,w:d,h:b}}
@@ -1311,6 +1352,7 @@ bindFull($('fullBtn'),$('three').closest('.pane'),size3);window.__pq=k=>({Z,orb,
 $('addDoor').onclick=()=>addOpening('door');$('addCbox').onclick=()=>addOpening('cbox');$('addWin').onclick=()=>addOpening('window');
 document.addEventListener('keydown',e=>{
   if(e.target.matches&&e.target.matches('input,select,textarea'))return;
+  if($('photoDlg').open)return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
   if(e.key==='Escape'){sel=null;selO=null;refreshAll();return}
   if(selO!=null&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();deleteOp();return}
@@ -1450,6 +1492,55 @@ $('adminSave').onclick=async()=>{
 })();
 
 load();applyAWall();
+/* ---------- 현장 사진 (이 기기 IndexedDB에 저장) ---------- */
+const PH={db:null,mem:new Map(),
+  open(){if(this.db)return this.db;this.db=new Promise((res,rej)=>{try{const r=indexedDB.open('broad-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return this.db},
+  async tx(mode,fn){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('p',mode),st=t.objectStore('p'),q=fn(st);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})},
+  async all(){try{return (await this.tx('readonly',st=>st.getAll()))||[]}catch(e){return [...this.mem.values()]}},
+  async put(o){try{await this.tx('readwrite',st=>st.put(o))}catch(e){this.mem.set(o.id,o)}},
+  async del(id){try{await this.tx('readwrite',st=>st.delete(id))}catch(e){this.mem.delete(id)}}};
+let photos=[],phCur=null,phLetter='top',phSel=-1,phUrls=[];
+const phLet=side=>WALLS[side]||'?';
+async function loadPhotos(){photos=(await PH.all()).sort((a,b)=>a.at-b.at);renderPhotos()}
+function renderPhotos(){phUrls.forEach(u=>URL.revokeObjectURL(u));phUrls=[];const el=$('photoList');if(!el)return;
+  el.innerHTML=photos.map((p,i)=>{const u=URL.createObjectURL(p.blob);phUrls.push(u);const ls=[...new Set((p.marks||[]).map(m=>m.side))].sort((a,b)=>phLet(a)<phLet(b)?-1:1);
+    return `<button class="ph-th" data-ph="${i}" aria-label="현장 사진 ${i+1} 열기"><img src="${u}" alt=""><span class="ls">${ls.map(sd=>`<span class="mk ${phLet(sd)==='A'?'a':''}">${phLet(sd)}</span>`).join('')}</span>${p.memo?`<span class="cap">${esc(p.memo)}</span>`:''}</button>`}).join('')}
+async function shrink(file){const bmp=await createImageBitmap(file);const k=Math.min(1,1800/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.86))}
+$('photoIn').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';let n=0;
+  for(const f of fs){try{const blob=await shrink(f);const p={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),blob,marks:[],memo:''};await PH.put(p);photos.push(p);n++}catch(err){}}
+  renderPhotos();if(n)toast(`사진 ${n}장을 넣었어요. 사진을 눌러 벽 글자를 붙여 주세요.`);else if(fs.length)toast('이 사진은 열 수 없어요. 다른 사진으로 해 주세요.');
+  if(n===1&&fs.length===1)openPhoto(photos.length-1)});
+$('photoList').addEventListener('click',e=>{const b=e.target.closest('[data-ph]');if(b)openPhoto(+b.dataset.ph)});
+let phImgUrl=null;
+function openPhoto(i){phCur=photos[i];if(!phCur)return;phSel=-1;if(phImgUrl)URL.revokeObjectURL(phImgUrl);phImgUrl=URL.createObjectURL(phCur.blob);$('phImg').src=phImgUrl;$('phMemo').value=phCur.memo||'';renderPhTools();renderMarks();$('photoDlg').showModal()}
+function renderPhTools(){$('photoDlg').querySelector('.ph-tools').innerHTML=[...SIDES].sort((a,b)=>phLet(a)<phLet(b)?-1:1).map(sd=>`<button data-side="${sd}" class="${phLet(sd)==='A'?'a':''}" aria-pressed="${phLetter===sd}" aria-label="${phLet(sd)} 벽 글자">${phLet(sd)}</button>`).join('')}
+function renderMarks(){const st=$('phStage');st.querySelectorAll('.mk').forEach(m=>m.remove());
+  (phCur.marks||[]).forEach((m,i)=>{const d=document.createElement('div');d.className='mk'+(phLet(m.side)==='A'?' a':'')+(i===phSel?' on':'');d.dataset.mi=i;d.textContent=phLet(m.side);d.style.left=m.x*100+'%';d.style.top=m.y*100+'%';st.appendChild(d)});
+  $('phDelMark').disabled=phSel<0}
+const phSaveSoon=()=>{clearTimeout(phSaveSoon.t);phSaveSoon.t=setTimeout(()=>{if(phCur)PH.put(phCur)},300)};
+$('photoDlg').querySelector('.ph-tools').addEventListener('click',e=>{const b=e.target.closest('[data-side]');if(!b)return;phLetter=b.dataset.side;
+  if(phSel>=0){phCur.marks[phSel].side=phLetter;phSaveSoon();renderMarks()}renderPhTools()});
+{let mv=null;const st=$('phStage'),rel=e=>{const r=$('phImg').getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))}};
+  st.addEventListener('pointerdown',e=>{e.preventDefault();const mk=e.target.closest('.mk');
+    if(mk){phSel=+mk.dataset.mi;phLetter=phCur.marks[phSel].side;mv={i:phSel,id:e.pointerId};st.setPointerCapture(e.pointerId);renderPhTools();renderMarks();return}
+    const p=rel(e);phCur.marks=phCur.marks||[];phCur.marks.push({side:phLetter,x:p.x,y:p.y});phSel=phCur.marks.length-1;mv={i:phSel,id:e.pointerId};st.setPointerCapture(e.pointerId);
+    const nx=SIDES[(SIDES.indexOf(phLetter)+1)%4];if(!phCur.marks.some(m=>m.side===nx))phLetter=nx;renderPhTools();renderMarks();phSaveSoon()});
+  st.addEventListener('pointermove',e=>{if(!mv||e.pointerId!==mv.id)return;const p=rel(e),m=phCur.marks[mv.i];m.x=p.x;m.y=p.y;const d=st.querySelector(`.mk[data-mi="${mv.i}"]`);if(d){d.style.left=p.x*100+'%';d.style.top=p.y*100+'%'}});
+  const up=e=>{if(mv&&e.pointerId===mv.id){mv=null;phSaveSoon();renderPhotos()}};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up)}
+$('phDelMark').onclick=()=>{if(phSel<0)return;phCur.marks.splice(phSel,1);phSel=-1;renderMarks();phSaveSoon()};
+$('phMemo').addEventListener('input',()=>{phCur.memo=$('phMemo').value;phSaveSoon()});
+$('phClose').onclick=()=>$('photoDlg').close();
+$('photoDlg').addEventListener('close',()=>{if(phCur)PH.put(phCur);renderPhotos()});
+$('phDel').onclick=async()=>{if(!phCur)return;const i=photos.indexOf(phCur);await PH.del(phCur.id);photos.splice(i,1);phCur=null;$('photoDlg').close();renderPhotos();toast('사진을 지웠어요.')};
+$('phSave').onclick=async()=>{if(!phCur)return;try{const bmp=await createImageBitmap(phCur.blob),c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;const x=c.getContext('2d');x.drawImage(bmp,0,0);
+  const r=Math.max(18,Math.min(c.width,c.height)*.045);(phCur.marks||[]).forEach(m=>{const cx=m.x*c.width,cy=m.y*c.height,t=phLet(m.side);x.fillStyle=t==='A'?'#B8442C':'#1C1A17';x.strokeStyle='#fff';x.lineWidth=r*.16;x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fill();x.stroke();
+    x.fillStyle='#fff';x.font=`700 ${r*1.15}px system-ui,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(t,cx,cy+r*.06)});
+  if(phCur.memo){const fz=Math.max(16,c.width*.028);x.font=`600 ${fz}px system-ui,sans-serif`;x.textAlign='left';x.textBaseline='bottom';const w=x.measureText(phCur.memo).width;x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,c.height-fz*1.8,Math.min(c.width,w+fz*1.2),fz*1.8);x.fillStyle='#fff';x.fillText(phCur.memo,fz*.6,c.height-fz*.45)}
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9)),nm=`site-photo-${photos.indexOf(phCur)+1}.jpg`;
+  try{const f=new File([blob],nm,{type:'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[f]})&&matchMedia('(pointer:coarse)').matches){await navigator.share({files:[f],title:'현장 사진'});return}}catch(err){if(err&&err.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('벽 글자를 넣은 사진을 내려받았어요.')}catch(e){toast('이 화면에서는 내려받을 수 없어요.')}};
+loadPhotos();
 if(STORE){const q=new URLSearchParams(location.search);let used=false;
   if(PILLAR[q.get('pillar')]){S.pillar=q.get('pillar');used=true}if(SHELF[q.get('shelf')]){S.shelf=q.get('shelf');used=true}
   const si=q.get('set');if(si!=null&&SETS[+si]){used=true;setTimeout(()=>{$('setSel').value=+si;placeSet(+si)},0)}
