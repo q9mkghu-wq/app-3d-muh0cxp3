@@ -176,7 +176,7 @@ kbd{font:inherit;font-size:11.5px;border:1px solid var(--rule);border-bottom-wid
 <header class="top">
   <div class="top-l">
     <h1>브로드 시스템 드레스룸 플래너</h1>
-    <p>칸 폭은 선반 폭 + 양 끝 캡 3cm, 벽과는 2cm 띄워요.</p>
+    <p>칸 폭은 선반 폭 + 양 끝 캡 3cm, 벽과는 1cm 띄워요.</p>
   </div>
   <div class="tools">
     <button class="btn primary" id="shareBtn">링크로 보내기</button>
@@ -195,7 +195,7 @@ kbd{font:inherit;font-size:11.5px;border:1px solid var(--rule);border-bottom-wid
       <label class="inl">천고<input id="roomH" type="number" inputmode="numeric" min="200" max="300" step="1" aria-label="천고 cm"></label>
       <span class="lbl">cm</span>
       <button class="btn primary" id="roomApply">적용</button>
-      <button class="btn" id="addDoor" title="방문을 벽에 달아요">+ 방문</button><button class="btn" id="addWin" title="창문을 벽에 달아요">+ 창문</button><button class="btn" id="addCbox" title="천장에 파인 커튼박스를 표시해요">+ 커튼박스</button>
+      <button class="btn" id="addDoor" title="방문을 벽에 달아요">+ 방문</button><button class="btn" id="addWin" title="창문을 벽에 달아요">+ 창문</button><button class="btn" id="addCbox" title="천장에 파인 커튼박스를 표시해요">+ 커튼박스</button><button class="btn" id="awBtn" title="A 벽을 시계방향 다음 벽으로 옮겨요. 평면도의 동그라미 글자를 눌러도 돼요.">↻ A 벽 돌리기</button>
       <span class="err" id="roomErr" role="alert"></span>
     </div>
     <span class="sep"></span>
@@ -312,7 +312,7 @@ window.PLANNER_STORE=true;
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function(){
-const DEPTH=400,P=30,PV=DEPTH-160,CAPW=15,EXTRA=2*CAPW,G=20,WMIN=300,WMAX=900,CMIN=500,CMAX=900,R_IN=40,KEY='broad-planner-v1',PKEY='broad-prices',SKEY='broad-sets';
+const DEPTH=400,P=30,PV=DEPTH-160,CAPW=15,EXTRA=2*CAPW,G=10,WMIN=300,WMAX=900,CMIN=500,CMAX=900,R_IN=40,KEY='broad-planner-v1',PKEY='broad-prices',SKEY='broad-sets';
 const $=id=>document.getElementById(id);
 const PILLAR={white:{name:'화이트',hex:'#ECECE9'},black:{name:'블랙',hex:'#2A2B2E'},silver:{name:'실버',hex:'#B6B9BC'}};
 const SHELF={white:{name:'화이트',hex:'#F7F7F4'},warmbeige:{name:'웜베이지',hex:'#DCD4C6'},babypink:{name:'베이비핑크',hex:'#F6E3DC'},cottonblue:{name:'코튼블루',hex:'#C9D6D6'},
@@ -360,6 +360,7 @@ function setPrice(p){PRICE=Object.assign({},DEFAULT_PRICE,p||{})}
  if(!HAS_RT&&!FB){try{l=JSON.parse(localStorage.getItem(PKEY)||'null')}catch(e){}}
  setPrice(l||d)}
 const won=n=>n.toLocaleString('ko-KR')+'원';
+const fmm=mm=>String(Math.round(mm));
 const fmt=mm=>{const v=Math.round(mm)/10;return (Math.round(v*10)/10).toLocaleString('ko-KR',{maximumFractionDigits:1})};
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function lum(hex){const n=parseInt(hex.slice(1),16),r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255;return .2126*r+.7152*g+.0722*b}
@@ -418,7 +419,7 @@ function setMods(st){return [...st.items].sort((a,b)=>(a.y-b.y)||(a.x-b.x)).map(
 function setSize(st){const b=setBox(st);return b.h>DEPTH+1?`${fmt(b.w)} × ${fmt(b.h)}cm`:`${fmt(b.w)}cm`}
 function setLabel(st){return `${st.k}: ${setMods(st)} (${setSize(st)})`}
 
-let S={room:{w:3400,d:2800,h:2300},pillar:'white',shelf:'white',autoRot:true,items:[],openings:[]};
+let S={room:{w:3400,d:2800,h:2300},pillar:'white',shelf:'white',autoRot:true,items:[],openings:[],gv:G};
 let sel=null,nextId=1,hist=[],drag=null,guides=null,rsz=null,selO=null,opDrag=null,pickMode='item';
 function setMode(m){if(m===pickMode)return;pickMode=m;const pl=document.getElementById('plan');pl.classList.toggle('mode-item',m==='item');pl.classList.toggle('mode-op',m==='op');
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));
@@ -434,15 +435,24 @@ const VAR_DESC={'hangTop:drawer2bot':'2단 서랍장(하단) W80×H43cm + 긴 �
 function nameOf(it){const T=TYPES[it.type];return T.kind==='bay'?`${varName(it.type,it.o)||T.name} ${fmt(it.w)}cm`:T.kind==='corner'?`코너장 ${fmt(it.w)}×${fmt(it.w2||it.w)}cm`:T.name}
 
 function save(){if(READONLY)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+/* 예전 배치(벽 간격 2cm 또는 0)를 지금 벽 간격 G로 맞추기: 서로 붙은 묶음 단위로, 한쪽 벽에만 닿은 묶음을 옮겨요 */
+function migrateG(st){if(!st||st.gv===G||!Array.isArray(st.items))return;const OLD=st.gv!=null?st.gv:st.g0?0:20;if(OLD===G){st.gv=G;return}const RW=st.room.w,RD=st.room.d,L=st.items.map(it=>({it,f:fp(it)})),n=L.length,par=L.map((_,i)=>i);
+  const fd=i=>par[i]===i?i:(par[i]=fd(par[i]));
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const a=L[i],b=L[j];if(a.it.x<=b.it.x+b.f.w+1&&b.it.x<=a.it.x+a.f.w+1&&a.it.y<=b.it.y+b.f.h+1&&b.it.y<=a.it.y+a.f.h+1)par[fd(i)]=fd(j)}
+  const g={};L.forEach((o,i)=>{const r=fd(i);(g[r]=g[r]||[]).push(o)});
+  Object.values(g).forEach(c=>{const t=(f)=>c.some(f);
+    const l=t(o=>Math.abs(o.it.x-OLD)<=1),r=t(o=>Math.abs(RW-o.it.x-o.f.w-OLD)<=1),u=t(o=>Math.abs(o.it.y-OLD)<=1),d=t(o=>Math.abs(RD-o.it.y-o.f.h-OLD)<=1);
+    const m=OLD-G,dx=l&&!r?-m:r&&!l?m:0,dy=u&&!d?-m:d&&!u?m:0;c.forEach(o=>{o.it.x+=dx;o.it.y+=dy})});
+  st.gv=G}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.room&&Array.isArray(s.items)){
-  S=Object.assign(S,s);if(!S.room.h)S.room.h=2300;
+  S=Object.assign(S,s);if(!S.room.h)S.room.h=2300;S.g0=!!s.g0;S.gv=s.gv;migrateG(S);
   S.openings=(Array.isArray(S.openings)?S.openings:[]).filter(o=>o&&(o.kind==='door'||o.kind==='window'||o.kind==='cbox')&&WALLS[o.wall]&&isFinite(o.pos)&&o.w>=300&&o.w<=4000);if(!PILLAR[S.pillar])S.pillar='white';if(!SHELF[S.shelf])S.shelf='white';
   const n=S.items.length;S.items=S.items.filter(it=>validItem({t:it.type,w:FIXW[it.type]||it.w,w2:it.w2,r:it.rot,x:it.x,y:it.y}));S.items.forEach(it=>{it.o=normO(it.type,it.o);if(it.type==='corner'&&!it.w2)it.w2=it.w;if(FIXW[it.type])it.w=FIXW[it.type];if(TYPES[it.type].kind==='free')it.w=TYPES[it.type].fw});
   if(S.items.length<n)setTimeout(()=>toast(`판매하지 않는 칸 ${n-S.items.length}개를 저장된 배치에서 뺐어요`),600);
   nextId=S.items.reduce((m,i)=>Math.max(m,i.id),0)+1}}catch(e){}}
 let READONLY=false;
 function snapshot(){if(READONLY){toast('보기 전용이에요. 위의 \'비밀번호 넣고 수정하기\'를 눌러 주세요.');throw new Error('readonly')}hist.push(JSON.stringify(S));if(hist.length>80)hist.shift()}
-function undo(){if(!hist.length){toast('되돌릴 작업이 없어요');return}S=JSON.parse(hist.pop());if(!Array.isArray(S.openings))S.openings=[];if(sel&&!get(sel))sel=null;if(selO!=null&&!getO(selO))selO=null;syncInputs();applyColors();buildRoom();refreshAll()}
+function undo(){if(!hist.length){toast('되돌릴 작업이 없어요');return}S=JSON.parse(hist.pop());if(!Array.isArray(S.openings))S.openings=[];applyAWall();if(sel&&!get(sel))sel=null;if(selO!=null&&!getO(selO))selO=null;syncInputs();applyColors();buildRoom();refreshAll()}
 let tt;function toast(m){if(EMBED&&window.parent!==window){toShop({type:'toast',msg:m});return}const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3000)}
 
 function hits(a,b){const fa=fp(a),fb=fp(b);return a.x<b.x+fb.w-1&&a.x+fa.w>b.x+1&&a.y<b.y+fb.h-1&&a.y+fa.h>b.y+1}
@@ -451,7 +461,12 @@ function needW(a){if(TYPES[a.type].kind!=='bay')return 0;let n=0,by='';const o=a
   if(o.up&&800>n){n=800;by=OPTS[o.up].name}if(o.low&&800>n){n=800;by=OPTS[o.low].name}if(a.type==='drawer3'&&800>n){n=800;by='3단 서랍장'}return n?{n,by}:0}
 function optClash(a){if(TYPES[a.type].kind!=='bay'||!a.o||!a.o.up||!a.o.low)return false;const Lo=bayLayout(a);return !!(Lo.up&&Lo.low&&Lo.up.y0<Lo.low.h+50+t*1000)}
 function optBad(a){const q=needW(a);return (!!q&&a.w<q.n)||optClash(a)}
-const WALLS={top:'A',right:'B',bottom:'C',left:'D'};
+const WALLS={top:'A',right:'B',bottom:'C',left:'D'},DIR={},CDIR={},SIDES=['top','right','bottom','left'];
+function applyAWall(){const k=((S.aw|0)%4+4)%4;SIDES.forEach((sd,i)=>WALLS[sd]='ABCD'[(i-k+4)%4]);
+  DIR[0]=`${WALLS.top} 벽을 등지고 있어요`;DIR[90]=`${WALLS.right} 벽을 등지고 있어요`;DIR[180]=`${WALLS.bottom} 벽을 등지고 있어요`;DIR[270]=`${WALLS.left} 벽을 등지고 있어요`;
+  CDIR[0]=`${WALLS.left}·${WALLS.top} 벽 모서리용`;CDIR[90]=`${WALLS.top}·${WALLS.right} 벽 모서리용`;CDIR[180]=`${WALLS.right}·${WALLS.bottom} 벽 모서리용`;CDIR[270]=`${WALLS.bottom}·${WALLS.left} 벽 모서리용`}
+applyAWall();
+function setAWall(k){if(READONLY)return;snapshot();S.aw=((k%4)+4)%4;applyAWall();buildRoom();refreshAll();toast(`평면도 ${['위쪽','오른쪽','아래쪽','왼쪽'][S.aw]} 벽을 A 벽으로 정했어요`)}
 const getO=id=>(S.openings||[]).find(o=>o.id===id);
 const wallLen=w=>w==='top'||w==='bottom'?S.room.w:S.room.d;
 function opZone(op,d){const RW=S.room.w,RD=S.room.d,a=op.pos,b=op.w;return op.wall==='top'?{x:a,y:0,w:b,h:d}:op.wall==='bottom'?{x:a,y:RD-d,w:b,h:d}:op.wall==='left'?{x:0,y:a,w:d,h:b}:{x:RW-d,y:a,w:d,h:b}}
@@ -496,7 +511,7 @@ function placeSetObj(st){setMode("item");
   snapshot();const had=S.items.length;S.items=[];let last=null;
   st.items.forEach(m=>{const it={id:nextId++,type:m.t,w:m.w,w2:m.t==='corner'?(m.w2||m.w):undefined,rot:m.r,x:st.ax==='r'?S.room.w-G+m.x:G+m.x,y:st.ay==='b'?S.room.d-G+m.y:G+m.y,o:normO(m.t,m.o)};S.items.push(it);last=it});
   sel=last?last.id:null;selO=null;refreshAll();
-  const b=setBox(st),msgs=[];if(b.w+2*G>S.room.w+1)msgs.push(`벽 간격 2cm를 두면 가로가 ${fmt(b.w+2*G-S.room.w)}cm 부족해요`);if(b.h+2*G>S.room.d+1)msgs.push(`벽 간격 2cm를 두면 세로가 ${fmt(b.h+2*G-S.room.d)}cm 부족해요`);
+  const b=setBox(st),msgs=[];if(b.w+2*G>S.room.w+1)msgs.push(`벽 간격 1cm를 두면 가로가 ${fmt(b.w+2*G-S.room.w)}cm 부족해요`);if(b.h+2*G>S.room.d+1)msgs.push(`벽 간격 1cm를 두면 세로가 ${fmt(b.h+2*G-S.room.d)}cm 부족해요`);
   toast(`'${st.k}' 세트를 배치했어요. `+(msgs.length?msgs.join(', ')+'.':'방에 잘 들어가요.')+(had?' 이전 배치는 되돌리기로 복구할 수 있어요.':''));
 }
 function placeSet(idx){const st=SETS[idx];if(st)placeSetObj(st)}
@@ -591,9 +606,9 @@ function toWorld(it,u,v,w,h){const f=fp(it),r=it.rot;
   if(r===90)return{x:it.x+f.w-v-h,y:it.y+u,w:h,h:w};
   return{x:it.x+v,y:it.y+f.h-u-w,w:h,h:w}}
 function optTags(it){const o=it.o||{},t=[];if(o.up)t.push(OPTS[o.up].short);if(o.low)t.push(OPTS[o.low].short);if(o.mir)t.push('거울');if(o.cs)t.push(`코너선반 ${o.cs}`);return t.join(', ')}
-function renderPlan(){
+function renderPlan(){const fmt=fmm;
   const RW=S.room.w,RD=S.room.d,T=100,sw0=svg.clientWidth||600,sh0=svg.clientHeight||450;
-  const wf=Math.min(1,Math.max(.62,Math.min(sw0,sh0)/620)),mp=104*wf;
+  const wf=Math.min(1,Math.max(.62,Math.min(sw0,sh0)/620)),mp=126*wf;
   mmpp=Math.max((RW+2*T)/Math.max(120,sw0-2*mp),(RD+2*T)/Math.max(120,sh0-2*mp));const M=T+mp*mmpp;
   PB={w:RW+2*M,h:RD+2*M,s:mmpp};
   if(Z.k>1.001){Z.cx=Math.min(RW,Math.max(0,Z.cx));Z.cy=Math.min(RD,Math.max(0,Z.cy));mmpp=PB.s/Z.k;
@@ -607,14 +622,15 @@ function renderPlan(){
   const step=100/mmpp>7?100:500;
   for(let x=step;x<RW;x+=step)s+=`<line x1="${x}" y1="0" x2="${x}" y2="${RD}" stroke="var(--grid)" stroke-width="${px(x%500===0?1:.6)}"/>`;
   for(let y=step;y<RD;y+=step)s+=`<line x1="0" y1="${y}" x2="${RW}" y2="${y}" stroke="var(--grid)" stroke-width="${px(y%500===0?1:.6)}"/>`;
-  const dy=-T-px(86*wf),dx=-T-px(86*wf),tk=px(5);
+  const dy=-T-px(108*wf),dx=-T-px(108*wf),tk=px(5);
   s+=`<g stroke="var(--ink2)" stroke-width="${px(1)}"><line x1="0" y1="${dy}" x2="${RW}" y2="${dy}"/><line x1="${-tk}" y1="${dy+tk}" x2="${tk}" y2="${dy-tk}"/><line x1="${RW-tk}" y1="${dy+tk}" x2="${RW+tk}" y2="${dy-tk}"/>
   <line x1="${dx}" y1="0" x2="${dx}" y2="${RD}"/><line x1="${dx-tk}" y1="${tk}" x2="${dx+tk}" y2="${-tk}"/><line x1="${dx-tk}" y1="${RD+tk}" x2="${dx+tk}" y2="${RD-tk}"/></g>`;
-  s+=`<text x="${RW/2}" y="${dy-px(6)}" text-anchor="middle" font-size="${fs}" fill="var(--ink2)" font-weight="500">가로 ${fmt(RW)} cm</text>`;
-  s+=`<text x="${dx-px(6)}" y="${RD/2}" text-anchor="middle" font-size="${fs}" fill="var(--ink2)" font-weight="500" transform="rotate(-90 ${dx-px(6)} ${RD/2})">세로 ${fmt(RD)} cm</text>`;
-  s+=`<rect x="${G}" y="${G}" width="${RW-2*G}" height="${RD-2*G}" fill="none" stroke="var(--warn)" stroke-width="${px(.8)}" stroke-dasharray="${px(3)} ${px(3)}" opacity=".55"/>`;
-  {const r=px(17*wf),o=T+px(52*wf);[['top',RW/2,-o],['right',RW+o,RD/2],['bottom',RW/2,RD+o],['left',-o,RD/2]].forEach(([wl,x,y])=>{
-    s+=`<g style="pointer-events:none"><circle cx="${x}" cy="${y}" r="${r}" fill="var(--ink)"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${r*1.25}" font-weight="700" fill="#fff">${WALLS[wl]}</text></g>`})}
+  {const fz=px(14.5*Math.max(.85,wf)),pill=(t,x,y,rot)=>{const w=[...t].reduce((a,c)=>a+(c>'\u1100'?1:c===' '?.32:.6),0)*fz+fz*1.1,h=fz*1.6;
+    return `<g ${rot?`transform="rotate(-90 ${x} ${y})"`:''}><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${h/2}" fill="var(--paper)" stroke="var(--ink)" stroke-width="${px(1.2)}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${fz}" font-weight="700" fill="var(--ink)">${t}</text></g>`};
+    s+=pill(`가로 ${fmt(RW)} mm`,RW/2,dy,false)+pill(`세로 ${fmt(RD)} mm`,dx,RD/2,true)}
+  if(G)s+=`<rect x="${G}" y="${G}" width="${RW-2*G}" height="${RD-2*G}" fill="none" stroke="var(--warn)" stroke-width="${px(.8)}" stroke-dasharray="${px(3)} ${px(3)}" opacity=".55"/>`;
+  {const r=px(17*wf),o=T+px(76*wf);[['top',RW/2,-o],['right',RW+o,RD/2],['bottom',RW/2,RD+o],['left',-o,RD/2]].forEach(([wl,x,y])=>{
+    s+=`<g data-aw="${wl}" style="cursor:${READONLY?'default':'pointer'}"><title>이 벽을 A 벽으로</title><circle cx="${x}" cy="${y}" r="${r}" fill="${WALLS[wl]==='A'?'#B8442C':'var(--ink)'}"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${r*1.25}" font-weight="700" fill="#fff">${WALLS[wl]}</text></g>`})}
   const late=[];
   ['top','right','bottom','left'].forEach(wl=>{const ops=(S.openings||[]).filter(o=>o.wall===wl&&o.kind!=='cbox').sort((a,b)=>a.pos-b.pos);if(!ops.length)return;
     const L=wallLen(wl),hz=wl==='top'||wl==='bottom',off=T+px(14),k=px(4);
@@ -688,10 +704,13 @@ function renderPlan(){
     if(isSel)s+=`<rect x="${it.x-px(3)}" y="${it.y-px(3)}" width="${f.w+px(6)}" height="${f.h+px(6)}" fill="none" stroke="var(--accent)" stroke-width="${px(2)}"/>`;
     let vert=T.kind!=='corner'&&f.h>f.w,long=Math.max(f.w,f.h),shortS=T.kind==='corner'?DEPTH:Math.min(f.w,f.h),lx=cx,ly=cy;
     if(T.kind==='corner'){const c=cDims(it),k=c.Lu>=c.Lv?'u':'v',p=k==='u'?cw(it,(c.Lu+R_IN)/2,DEPTH/2):cw(it,DEPTH/2,(c.Lv+R_IN)/2),dd=armDir(it,k);lx=p[0];ly=p[1];vert=Math.abs(dd[0])<.5;long=Math.max(c.Lu,c.Lv)*.8}
-    const t1=T.short,t2=T.kind==='bay'?`${fmt(it.w)}+3cm`:T.kind==='corner'?`${fmt(it.w)}+1.5 × ${fmt(it.w2||it.w)}+1.5`:T.inLine?`${fmt(T.fw)}+3cm`:`${fmt(T.fw)}×${fmt(T.fd)}`,t3=optTags(it);
-    const mx=Math.max(t1.length*1.05,t2.length*.62,t3.length*.9);
-    const lfs=Math.min(fs,long/(mx+1),shortS/(t3?3.8:2.8));
-    s+=`<text x="${lx}" y="${ly}" text-anchor="middle" font-size="${lfs}" fill="${ink}" style="pointer-events:none" ${vert?`transform="rotate(-90 ${lx} ${ly})"`:''}><tspan x="${lx}" dy="${t3?-lfs*.7:-lfs*.15}" font-weight="600">${t1}</tspan><tspan x="${lx}" dy="${lfs*1.2}" font-size="${lfs*.88}">${t2}</tspan>${t3?`<tspan x="${lx}" dy="${lfs*1.1}" font-size="${lfs*.8}">${esc(t3)}</tspan>`:''}</text>`;
+    const t1=T.short,t2=T.kind==='bay'?`${fmt(it.w)}+30`:T.kind==='corner'?`${fmt(it.w)}+15 × ${fmt(it.w2||it.w)}+15`:T.inLine?`${fmt(T.fw)}+30`:`${fmt(T.fw)}×${fmt(T.fd)}`,t3=optTags(it);
+    const parts=t2.split(/(\+[0-9.]+(?:cm)?)/).filter(Boolean),BIG=1.45,SM=.72;
+    const w2=parts.reduce((a,q)=>a+q.length*.6*(q[0]==='+'?SM:BIG),0);
+    const mx=Math.max(t1.length*1.05,w2,t3.length*.9);
+    const lfs=Math.min(fs,long/(mx+1),shortS/(t3?4.6:3.6));
+    const t2h=parts.map(q=>q[0]==='+'?`<tspan font-size="${lfs*SM}" font-weight="500" fill-opacity=".65">${q}</tspan>`:`<tspan font-size="${lfs*BIG}" font-weight="800">${q}</tspan>`).join('');
+    s+=`<text x="${lx}" y="${ly}" text-anchor="middle" font-size="${lfs}" fill="${ink}" style="pointer-events:none" ${vert?`transform="rotate(-90 ${lx} ${ly})"`:''}><tspan x="${lx}" dy="${t3?-lfs*1.05:-lfs*.45}" font-weight="600">${t1}</tspan><tspan x="${lx}" dy="${lfs*1.55}">${t2h}</tspan>${t3?`<tspan x="${lx}" dy="${lfs*1.25}" font-size="${lfs*.8}">${esc(t3)}</tspan>`:''}</text>`;
     s+=`</g>`;
   });
   const si=get(sel);
@@ -704,8 +723,22 @@ function renderPlan(){
     const hz=si.rot%180===0;
     if(rsz&&TYPES[si.type].kind==='corner'){const c=cDims(si),kk=rsz.k,p=kk==='u'?cw(si,c.U,DEPTH/2):cw(si,DEPTH/2,c.V);s+=`<text x="${p[0]}" y="${p[1]-px(20)}" text-anchor="middle" font-size="${fs*1.1}" font-weight="600" fill="var(--accent)" stroke="var(--room)" stroke-width="${px(4)}" paint-order="stroke" style="pointer-events:none">선반 ${fmt(kk==='u'?c.Lu:c.Lv)}cm</text>`}
     else if(rsz){const lx=si.x+f.w/2,ly=si.y+f.h/2-(hz?f.h/2+px(10):0),tx=hz?lx:si.x+f.w+px(8),ty=hz?ly:si.y+f.h/2;
-      s+=`<text x="${tx}" y="${ty}" text-anchor="${hz?'middle':'start'}" font-size="${fs*1.1}" font-weight="600" fill="var(--accent)" stroke="var(--room)" stroke-width="${px(4)}" paint-order="stroke" style="pointer-events:none">선반 ${fmt(si.w)}cm</text>`}
+      s+=`<text x="${tx}" y="${ty}" text-anchor="${hz?'middle':'start'}" font-size="${fs*1.1}" font-weight="600" fill="var(--accent)" stroke="var(--room)" stroke-width="${px(4)}" paint-order="stroke" style="pointer-events:none">선반 ${fmt(si.w)}mm</text>`}
   }
+  {const RW2=S.room.w,RD2=S.room.d,fz=px(13.5*Math.max(.85,wf)),NEAR=300;
+    [['top',RW2],['right',RD2],['bottom',RW2],['left',RD2]].forEach(([k,len])=>{
+      const iv=[];S.items.forEach(it=>{const f=fp(it);let on,a,b;
+        let dw;if(k==='top'){dw=it.y;a=it.x;b=it.x+f.w}else if(k==='bottom'){dw=RD2-it.y-f.h;a=it.x;b=it.x+f.w}
+        else if(k==='left'){dw=it.x;a=it.y;b=it.y+f.h}else{dw=RW2-it.x-f.w;a=it.y;b=it.y+f.h}
+        if(dw<=NEAR&&TYPES[it.type].kind!=='free'||dw<=NEAR&&it.type==='mirrorCab')iv.push([a,b,dw])});
+      iv.sort((p,q)=>p[0]-q[0]);const m=[];iv.forEach(v=>{const l=m[m.length-1];if(l&&v[0]<=l[1]+50){if(v[0]>l[1]+1)l[4]+=v[0]-l[1];l[1]=Math.max(l[1],v[1]);l[2]++;l[3]=Math.min(l[3],v[2])}else m.push([v[0],v[1],1,v[2],0])});
+      m.filter(v=>v[2]>=2).forEach(([a,b,,dw,gp])=>{const off=-T-px(42*wf),L=b-a,t=`연결 ${fmt(L)} mm${gp?` (틈 ${fmt(gp)}mm 포함)`:''}`,mid=(a+b)/2,tk=px(6);
+        const P=(u,v)=>k==='top'?[u,v]:k==='bottom'?[u,RD2-v]:k==='left'?[v,u]:[RW2-v,u];
+        const [x1,y1]=P(a,off),[x2,y2]=P(b,off),[mx,my]=P(mid,off),hz=k==='top'||k==='bottom';
+        const w=[...t].reduce((q,c)=>q+(c>'\u1100'?1:c===' '?.32:.62),0)*fz+fz*1.2,h=fz*1.65;
+        const tick=(x,y)=>hz?`<line x1="${x}" y1="${y-tk}" x2="${x}" y2="${y+tk}"/>`:`<line x1="${x-tk}" y1="${y}" x2="${x+tk}" y2="${y}"/>`;
+        s+=`<g style="pointer-events:none"><g stroke="#B8442C" stroke-width="${px(1.6)}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>${tick(x1,y1)}${tick(x2,y2)}</g>
+          <g ${hz?'':`transform="rotate(-90 ${mx} ${my})"`}><rect x="${mx-w/2}" y="${my-h/2}" width="${w}" height="${h}" rx="${h/2}" fill="#B8442C"/><text x="${mx}" y="${my}" text-anchor="middle" dominant-baseline="central" font-size="${fz}" font-weight="800" fill="#fff">${t}</text></g></g>`})})}
   s+=late.map(t=>t.replace('<text ','<text stroke="var(--room)" stroke-width="'+px(4)+'" paint-order="stroke" ')).join('');
   if(guides){
     if(guides.x!=null)s+=`<line x1="${guides.x}" y1="${-T}" x2="${guides.x}" y2="${RD+T}" stroke="var(--accent)" stroke-width="${px(1.2)}" stroke-dasharray="${px(4)} ${px(3)}"/>`;
@@ -714,6 +747,7 @@ function renderPlan(){
   planG.innerHTML=s;
 }
 svg.addEventListener('pointerdown',e=>{
+  {const aw=e.target.closest('[data-aw]');if(aw&&ptr.size===0){if(!READONLY)setAWall(SIDES.indexOf(aw.dataset.aw));return}}
   ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});svg.setPointerCapture(e.pointerId);
   if(ptr.size>=2){cancelGesture();pan=null;const m=midOf(),P=toMM({clientX:m.x,clientY:m.y});pinch={d0:m.d,k0:Z.k,P};e.preventDefault();refreshAll();return}
   const h=e.target.closest('[data-h]');
@@ -855,21 +889,21 @@ function textSprite(txt,k){
   const h=0.16*k;sp.scale.set(h*w/72,h,1);sp.renderOrder=10;return sp;
 }
 function wallBadge(t,k){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
-  x.fillStyle='#1C1A17';x.beginPath();x.arc(64,64,60,0,Math.PI*2);x.fill();x.strokeStyle='#fff';x.lineWidth=5;x.stroke();
+  x.fillStyle=t==='A'?'#B8442C':'#1C1A17';x.beginPath();x.arc(64,64,60,0,Math.PI*2);x.fill();x.strokeStyle='#fff';x.lineWidth=5;x.stroke();
   x.fillStyle='#fff';x.font='700 76px "IBM Plex Sans KR","Apple SD Gothic Neo",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,64,69);
   const tex=new THREE.CanvasTexture(c);tex.minFilter=THREE.LinearFilter;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,transparent:true}));
   const h=0.34*k;sp.scale.set(h,h,1);sp.renderOrder=11;return sp}
-function buildDims(){
+function buildDims(){const fmt=fmm;
   if(dimGroup)scene.remove(dimGroup);dimGroup=new THREE.Group();
   const RW=S.room.w/1000,RD=S.room.d/1000,k=Math.max(1,Math.max(RW,RD)/3),o=0.28*k,tk=0.07*k,y=0.01;
   const mat=new THREE.LineBasicMaterial({color:0x1F5FD1,depthTest:false,transparent:true});
   const seg=(a,b)=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a),new THREE.Vector3(...b)]),mat);l.renderOrder=9;dimGroup.add(l)};
   const zf=RD+o;seg([0,y,zf],[RW,y,zf]);seg([0,y,zf-tk],[0,y,zf+tk]);seg([RW,y,zf-tk],[RW,y,zf+tk]);seg([0,y,RD],[0,y,zf+tk]);seg([RW,y,RD],[RW,y,zf+tk]);
   const xl=-o;seg([xl,y,0],[xl,y,RD]);seg([xl-tk,y,0],[xl+tk,y,0]);seg([xl-tk,y,RD],[xl+tk,y,RD]);seg([0,y,0],[xl-tk,y,0]);seg([0,y,RD],[xl-tk,y,RD]);
-  const a=textSprite(`가로 ${fmt(S.room.w)} cm`,k);a.position.set(RW/2,0.12*k,zf);dimGroup.add(a);
-  const b=textSprite(`세로 ${fmt(S.room.d)} cm`,k);b.position.set(xl,0.12*k,RD/2);dimGroup.add(b);
+  const a=textSprite(`가로 ${fmt(S.room.w)} mm`,k);a.position.set(RW/2,0.12*k,zf);dimGroup.add(a);
+  const b=textSprite(`세로 ${fmt(S.room.d)} mm`,k);b.position.set(xl,0.12*k,RD/2);dimGroup.add(b);
   {const WH=S.room.h/1000,xh=RW+o*.22,zh=0;seg([xh,0,zh],[xh,WH,zh]);seg([xh-tk,0,zh],[xh+tk,0,zh]);seg([xh-tk,WH,zh],[xh+tk,WH,zh]);seg([RW,WH,0],[xh+tk,WH,zh]);seg([RW,0,0],[xh+tk,0,zh]);
-   const c=textSprite(`천고 ${fmt(S.room.h)} cm`,k);c.position.set(xh,WH*.55,zh);dimGroup.add(c);
+   const c=textSprite(`천고 ${fmt(S.room.h)} mm`,k);c.position.set(xh,WH*.55,zh);dimGroup.add(c);
    const yt=WH+0.5*k;[['top',RW/2,yt,0],['right',RW,yt,RD/2],['bottom',RW/2,0.2*k,RD+o*2.3],['left',0,yt,RD/2]].forEach(([wl,x,y,z])=>{const sp=wallBadge(WALLS[wl],k);sp.position.set(x,y,z);dimGroup.add(sp)})}
   scene.add(dimGroup);
 }
@@ -888,7 +922,7 @@ function syncOps(){if(opGroup)scene.remove(opGroup);opGroup=new THREE.Group();co
     if(op.kind==='cbox'){const h0=S.room.h/1000,h1=(op.hc||S.room.h+150)/1000,d=(op.depth||200)/1000,geo=new THREE.BoxGeometry(w,Math.max(.01,h1-h0),d);
       const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xE7894A,transparent:true,opacity:.22,depthWrite:false}));m.position.set(0,(h0+h1)/2,d/2);g.add(m);
       const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xC0612B}));e.position.copy(m.position);g.add(e);
-      const lb=textSprite(`커튼박스 천고 ${fmt(op.hc||S.room.h+150)} cm`,Math.max(1,Math.max(S.room.w,S.room.d)/3000)*.8);lb.position.set(0,h1+.12,d/2);g.add(lb)}
+      const lb=textSprite(`커튼박스 천고 ${fmm(op.hc||S.room.h+150)} mm`,Math.max(1,Math.max(S.room.w,S.room.d)/3000)*.8);lb.position.set(0,h1+.12,d/2);g.add(lb)}
     else if(op.kind==='door'){const h=Math.min(2.1,S.room.h/1000-.05),f=plane(w+.08,h+.04,mFrame);f.position.set(0,(h+.04)/2,.002);g.add(f);const d=plane(w-.02,h-.01,mDoor);d.position.set(0,h/2,.004);g.add(d);
       const k=plane(.03,.12,mKnob);k.position.set((op.hinge==='e'?-1:1)*(w/2-.08),1.0,.006);g.add(k)}
     else{const sill=(op.sill??900)/1000,h=Math.min((op.h??1200)/1000,S.room.h/1000-sill-.02),f=plane(w+.08,h+.08,mFrame);f.position.set(0,sill+h/2,.002);g.add(f);
@@ -970,18 +1004,16 @@ new ResizeObserver(()=>renderPlan()).observe(svg);
 (function loop(){placeCam();R.render(scene,cam);requestAnimationFrame(loop)})();
 
 /* ---------- 패널 ---------- */
-const DIR={0:'A 벽을 등지고 있어요',90:'B 벽을 등지고 있어요',180:'C 벽을 등지고 있어요',270:'D 벽을 등지고 있어요'};
-const CDIR={0:'D·A 벽 모서리용',90:'A·B 벽 모서리용',180:'B·C 벽 모서리용',270:'C·D 벽 모서리용'};
 let NSTEP=10,lastNudge=0,NOPEN=true;try{NOPEN=localStorage.getItem('broad-nudge')!=='0'}catch(e){}
-function renderNudge(){const it=get(sel),op=getO(selO),busy=drag||rsz||opDrag;
+function renderNudge(){const fmt=fmm;const it=get(sel),op=getO(selO),busy=drag||rsz||opDrag;
   document.querySelectorAll('[data-nudge]').forEach(n=>{
     if(READONLY||busy||!(it||op)){n.hidden=true;return}n.hidden=false;n.classList.toggle('mini',!NOPEN);
     if(!NOPEN){n.innerHTML='<button data-ndtg aria-label="미세 이동 열기">✥ 미세 이동</button>';return}
     let rd,can={u:1,d:1,l:1,r:1};
-    if(it){const f=fp(it);rd=`D벽 ${fmt(it.x)} · A벽 ${fmt(it.y)}<br>B벽 ${fmt(S.room.w-it.x-f.w)} · C벽 ${fmt(S.room.d-it.y-f.h)}`}
-    else{const hz=op.wall==='top'||op.wall==='bottom';can=hz?{u:0,d:0,l:1,r:1}:{u:1,d:1,l:0,r:0};rd=`${hz?'D':'A'}벽에서 ${fmt(op.pos)}<br>${hz?'B':'C'}벽까지 ${fmt(wallLen(op.wall)-op.pos-op.w)}`}
-    const B=(k,dx,dy,t,sub)=>`<button data-nd="${dx},${dy}" ${can[k]?'':'disabled'} aria-label="${sub} 쪽으로 ${NSTEP/10}cm">${t}<small>${sub}</small></button>`;
-    n.innerHTML=`<div class="rd">${rd} cm<button data-ndtg aria-label="미세 이동 접기">✕</button></div><span></span>${B('u',0,-1,'▲','A')}<span></span>${B('l',-1,0,'◀','D')}<button class="st" data-ndst aria-label="한 번에 움직이는 거리 바꾸기">${NSTEP/10}cm</button>${B('r',1,0,'▶','B')}<span></span>${B('d',0,1,'▼','C')}<span></span>`})}
+    if(it){const f=fp(it);rd=`${WALLS.left}벽 ${fmt(it.x)} · ${WALLS.top}벽 ${fmt(it.y)}<br>${WALLS.right}벽 ${fmt(S.room.w-it.x-f.w)} · ${WALLS.bottom}벽 ${fmt(S.room.d-it.y-f.h)}`}
+    else{const hz=op.wall==='top'||op.wall==='bottom';can=hz?{u:0,d:0,l:1,r:1}:{u:1,d:1,l:0,r:0};rd=`${hz?WALLS.left:WALLS.top}벽에서 ${fmt(op.pos)}<br>${hz?WALLS.right:WALLS.bottom}벽까지 ${fmt(wallLen(op.wall)-op.pos-op.w)}`}
+    const B=(k,dx,dy,t,sub)=>`<button data-nd="${dx},${dy}" ${can[k]?'':'disabled'} aria-label="${sub} 쪽으로 ${NSTEP}mm">${t}<small>${sub}</small></button>`;
+    n.innerHTML=`<div class="rd">${rd} mm<button data-ndtg aria-label="미세 이동 접기">✕</button></div><span></span>${B('u',0,-1,'▲',WALLS.top)}<span></span>${B('l',-1,0,'◀',WALLS.left)}<button class="st" data-ndst aria-label="한 번에 움직이는 거리 바꾸기">${NSTEP}mm</button>${B('r',1,0,'▶',WALLS.right)}<span></span>${B('d',0,1,'▼',WALLS.bottom)}<span></span>`})}
 function nudge(dx,dy){const it=get(sel),op=getO(selO);if(READONLY||!(it||op))return;
   const now=Date.now();if(now-lastNudge>1200)snapshot();lastNudge=now;
   if(it){const f=fp(it),RW=S.room.w,RD=S.room.d;let x=it.x+dx*NSTEP,y=it.y+dy*NSTEP;
@@ -1019,10 +1051,10 @@ function addOpening(kind){
   S.openings.push(op);selO=op.id;sel=null;refreshAll();toast(`${opName(op)}을 ${WALLS[op.wall]} 벽에 달았어요. 끌어서 옮기거나 아래에서 위치를 맞춰 주세요.`)}
 function deleteOp(){const op=getO(selO);if(!op)return;snapshot();S.openings=S.openings.filter(o=>o!==op);selO=null;refreshAll();toast(`삭제했어요: ${opName(op)}`)}
 function flipDoor(){const op=getO(selO);if(!op||op.kind!=='door')return;snapshot();op.hinge=op.hinge==='e'?'s':'e';refreshAll()}
-function renderOpPanel(op){const el=$('selPanel'),L=wallLen(op.wall),from=op.wall==='top'||op.wall==='bottom'?'D 벽':'A 벽';
+function renderOpPanel(op){const el=$('selPanel'),L=wallLen(op.wall),from=op.wall==='top'||op.wall==='bottom'?WALLS.left+' 벽':WALLS.top+' 벽';
   if(op.kind==='cbox'){const n=cboxPosts().length,hc=op.hc||S.room.h+150;
-    el.innerHTML=`<h3>${opName(op)}</h3><p class="muted" style="margin:0">${WALLS[op.wall]} 벽, ${from}에서 ${fmt(op.pos)}cm, ${op.wall==='top'||op.wall==='bottom'?'B 벽':'C 벽'}까지 ${fmt(L-op.pos-op.w)}cm</p>
-    <div class="pos"><label class="field">달린 벽<select id="opWall">${Object.entries(WALLS).map(([k,v])=>`<option value="${k}" ${op.wall===k?'selected':''}>${v} 벽</option>`).join('')}</select></label>
+    el.innerHTML=`<h3>${opName(op)}</h3><p class="muted" style="margin:0">${WALLS[op.wall]} 벽, ${from}에서 ${fmt(op.pos)}cm, ${op.wall==='top'||op.wall==='bottom'?WALLS.right+' 벽':WALLS.bottom+' 벽'}까지 ${fmt(L-op.pos-op.w)}cm</p>
+    <div class="pos"><label class="field">달린 벽<select id="opWall">${Object.entries(WALLS).sort((a,b)=>a[1]<b[1]?-1:1).map(([k,v])=>`<option value="${k}" ${op.wall===k?'selected':''}>${v} 벽</option>`).join('')}</select></label>
     <label class="field">길이 (cm)<input id="opW" type="number" step="1" min="30" value="${op.w/10}"></label>
     <label class="field">${from}에서 (cm)<input id="opPos" type="number" step="1" value="${op.pos/10}"></label>
     <label class="field">폭, 벽에서 (cm)<input id="opD" type="number" step="1" min="5" max="80" value="${(op.depth||200)/10}"></label>
@@ -1037,8 +1069,8 @@ function renderOpPanel(op){const el=$('selPanel'),L=wallLen(op.wall),from=op.wal
     $('opHc').onchange=()=>num('opHc',v=>{op.hc=Math.max(v,S.room.h+10);if(v<=S.room.h)toast('커튼박스 천고는 방 천고보다 높아야 해요.')});
     $('opFull').onclick=()=>{snapshot();op.pos=0;op.w=wallLen(op.wall);refreshAll()};$('opDel').onclick=deleteOp;return}
   const blocked=S.items.filter(it=>hitZ(it,opZone(op,op.kind==='door'?op.w:450))).length,ov=S.openings.some(o=>o!==op&&o.kind!=='cbox'&&o.wall===op.wall&&o.pos<op.pos+op.w&&o.pos+o.w>op.pos);
-  el.innerHTML=`<h3>${opName(op)}</h3><p class="muted" style="margin:0">${WALLS[op.wall]} 벽, ${from}에서 ${fmt(op.pos)}cm, ${op.wall==='top'||op.wall==='bottom'?'B 벽':'C 벽'}까지 ${fmt(L-op.pos-op.w)}cm${op.kind==='window'?`, 바닥에서 ${fmt(op.sill??900)}cm`:''}</p>
-  <div class="pos"><label class="field">달린 벽<select id="opWall">${Object.entries(WALLS).map(([k,v])=>`<option value="${k}" ${op.wall===k?'selected':''}>${v} 벽</option>`).join('')}</select></label>
+  el.innerHTML=`<h3>${opName(op)}</h3><p class="muted" style="margin:0">${WALLS[op.wall]} 벽, ${from}에서 ${fmt(op.pos)}cm, ${op.wall==='top'||op.wall==='bottom'?WALLS.right+' 벽':WALLS.bottom+' 벽'}까지 ${fmt(L-op.pos-op.w)}cm${op.kind==='window'?`, 바닥에서 ${fmt(op.sill??900)}cm`:''}</p>
+  <div class="pos"><label class="field">달린 벽<select id="opWall">${Object.entries(WALLS).sort((a,b)=>a[1]<b[1]?-1:1).map(([k,v])=>`<option value="${k}" ${op.wall===k?'selected':''}>${v} 벽</option>`).join('')}</select></label>
   <label class="field">${op.kind==='window'?'창 가로':'문 폭'} (cm)<input id="opW" type="number" step="1" min="30" max="400" value="${op.w/10}"></label>
   <label class="field">${from}에서 (cm)<input id="opPos" type="number" step="1" value="${op.pos/10}"></label>
   ${op.kind==='window'?`<label class="field">창 세로 (cm)<input id="opH" type="number" step="1" min="20" max="250" value="${(op.h??1200)/10}"></label><label class="field">바닥에서 창 아래까지 (cm)<input id="opSill" type="number" step="1" min="0" max="250" value="${(op.sill??900)/10}"></label>`:`<div class="field">&nbsp;<button class="btn" id="opFlip">반대로 열기</button></div>`}</div>
@@ -1072,18 +1104,18 @@ function renderSel(){renderSelBar();
   if(it.type==='corner')opt=`<div class="optbox"><label class="field">코너선반 추가<select id="optCs">${[0,1,2].map(n=>`<option value="${n}" ${it.o.cs===n?'selected':''}>${n?n+'개':'없음'}</option>`).join('')}</select></label></div>`;
   if(it.type==='drawer3')opt=`<p class="muted" style="margin:10px 0 0">3단 서랍장(${OPTS.drawer3.size})이 들어가는 칸이라 선반 폭이 80cm로 고정돼요.</p>`;
   let st;
-  if(outside(it))st='벽에서 2cm 이상 떨어져야 해요. 안쪽으로 옮겨 주세요.';
+  if(outside(it))st='벽에서 1cm 이상 떨어져야 해요. 안쪽으로 옮겨 주세요.';
   else if(doorBlock(it))st='방문이 열리는 자리에 있어요. 옆으로 옮겨 주세요.';
   else if(optClash(it))st=`${OPTS[it.o.low].name} 위에 ${OPTS[it.o.up].name}을(를) 넣을 높이가 모자라요. 둘 중 하나를 빼 주세요.`;
   else if(optBad(it)){const q=needW(it);st=`${q.by}(W${q.n/10}cm)를 넣으려면 선반 폭이 ${q.n/10}cm 이상이어야 해요.`}
   else if(b)st='다른 칸과 겹쳐 있어요. 옆으로 옮겨 주세요.';
   el.innerHTML=`<h3>${nameOf(it)}</h3><p class="muted" style="margin:0">${size}${dir?', '+dir:''}</p>
   <div class="pos">${wField}${wField&&T.kind==='bay'&&!FIXW[it.type]?`<div class="field">&nbsp;<span class="acts"><button class="btn" id="wMinus" aria-label="선반 1cm 줄이기">−1cm</button><button class="btn" id="wPlus" aria-label="선반 1cm 늘리기">+1cm</button><button class="btn" id="fillB">빈 곳까지</button></span></div>`:''}
-  <label class="field">D 벽에서 (cm)<input id="posX" type="number" step="1" value="${fmt(it.x).replace(/,/g,'')}"></label>
-  <label class="field">A 벽에서 (cm)<input id="posY" type="number" step="1" value="${fmt(it.y).replace(/,/g,'')}"></label></div>
+  <label class="field">${WALLS.left} 벽에서 (cm)<input id="posX" type="number" step="1" value="${fmt(it.x).replace(/,/g,'')}"></label>
+  <label class="field">${WALLS.top} 벽에서 (cm)<input id="posY" type="number" step="1" value="${fmt(it.y).replace(/,/g,'')}"></label></div>
   <div class="acts"><button class="btn" id="rotB">회전 <kbd>R</kbd></button><button class="btn" id="dupB">복제 <kbd>D</kbd></button><button class="btn danger" id="delB">삭제</button></div>
   ${opt}
-  <div class="status ${b?'bad':'ok'}">${b?st:`${winBlock(it)?'창문 앞을 가리고 있어요. ':''}B 벽까지 ${fmt(S.room.w-it.x-f.w)}cm, C 벽까지 ${fmt(S.room.d-it.y-f.h)}cm`}</div>`;
+  <div class="status ${b?'bad':'ok'}">${b?st:`${winBlock(it)?'창문 앞을 가리고 있어요. ':''}${WALLS.right} 벽까지 ${fmt(S.room.w-it.x-f.w)}cm, ${WALLS.bottom} 벽까지 ${fmt(S.room.d-it.y-f.h)}cm`}</div>`;
   $('rotB').onclick=rotateSel;$('dupB').onclick=dupSel;$('delB').onclick=deleteSel;
   if($('fillB'))$('fillB').onclick=fillGap;if($('wMinus')){$('wMinus').onclick=()=>resizeBy(-10);$('wPlus').onclick=()=>resizeBy(10)}
   const onPos=(k,v)=>{const n=parseFloat(v);if(!isFinite(n))return;snapshot();it[k]=Math.round(n)*10;refreshAll()};
@@ -1130,7 +1162,7 @@ function renderParts(){
     <span style="font-weight:600">예상 금액</span><span style="font-weight:600;font-size:17px">${won(total)}</span></div>
   ${missing?`<p class="status bad" style="margin:4px 0 0">가격이 정해지지 않은 옵션은 금액에서 빠졌어요.</p>`:''}<button class="btn" id="priceHide" style="margin-top:8px;font-size:12px;padding:4px 10px">금액 숨기기</button>`
   :`<button class="btn" id="priceShow" style="width:100%;margin-top:10px;padding:10px;border-style:dashed">예상 금액 보기 (비밀번호)</button>`)+`
-  ${nb?`<p class="status bad" style="margin:4px 0 0">겹치거나, 벽 간격 2cm가 안 되거나, 문이 열리는 자리에 있거나, 옵션이 맞지 않는 칸이 ${nb}개 있어요.</p>`:''}
+  ${nb?`<p class="status bad" style="margin:4px 0 0">겹치거나, 벽 간격 1cm가 안 되거나, 문이 열리는 자리에 있거나, 옵션이 맞지 않는 칸이 ${nb}개 있어요.</p>`:''}
   ${S.items.some(winBlock)?`<p class="muted" style="font-size:12.5px;margin:4px 0 0">창문 앞을 가리는 칸이 ${S.items.filter(winBlock).length}개 있어요. 그대로 설치할지 확인해 주세요.</p>`:''}
   ${cboxPosts().length?`<p class="muted" style="font-size:12.5px;margin:4px 0 0;color:#C0612B">커튼박스 안으로 들어가는 기둥 ${cboxPosts().length}개는 커튼박스 천고(${[...new Set(cboxPosts())].map(h=>fmt(h)+'cm').join(', ')})로 만들어요.</p>`:''}
   ${S.room.h>=2700?`<p class="status bad" style="margin:4px 0 0">천고 270cm 이상은 시공할 수 없어요.</p>`:S.room.h>=2500?`<p class="status bad" style="margin:4px 0 0">천고 250cm 이상은 추가요금이 생길 수 있어요.</p>`:''}
@@ -1139,14 +1171,21 @@ function renderParts(){
 }
 document.addEventListener('click',e=>{if(e.target.closest('#priceShow')){$('pvErr').textContent='';$('pvPw').value='';$('priceDlg').showModal();setTimeout(()=>$('pvPw').focus(),50)}
   if(e.target.closest('#priceHide')){priceOpen=false;renderParts()}});
-function refreshAll(){renderPlan();sync3D();syncOps();renderSel();renderParts();save()}
+function closeGaps(){const RW=S.room.w,RD=S.room.d;let ch=0;
+  ['top','right','bottom','left'].forEach(k=>{const hz=k==='top'||k==='bottom';
+    const L=S.items.filter(it=>TYPES[it.type].kind!=='free'||it.type==='mirrorCab').map(it=>{const f=fp(it),dw=k==='top'?it.y:k==='bottom'?RD-it.y-f.h:k==='left'?it.x:RW-it.x-f.w;return{it,dw,a:hz?it.x:it.y,b:(hz?it.x:it.y)+(hz?f.w:f.h)}}).filter(o=>o.dw<=300).sort((p,q)=>p.a-q.a);
+    for(let i=0;i+1<L.length;i++){const g=L[i+1].a-L[i].b;if(g>0.01&&g<10){let j=i+1;
+        for(;j<L.length;j++){L[j].a-=g;L[j].b-=g;if(hz)L[j].it.x-=g;else L[j].it.y-=g;if(j+1<L.length){const og=L[j+1].a-(L[j].b+g);if(og>=10||og<-0.01)break}}
+        ch++}}});
+  return ch}
+function refreshAll(){if(!drag&&!rsz&&!opDrag)closeGaps();renderPlan();sync3D();syncOps();renderSel();renderParts();save()}
 function sendOrder(){
   if(!S.items.length){toast('먼저 칸을 배치해 주세요.');return}
   const nb=S.items.filter(bad).length;if(nb){toast(`빨갛게 표시된 칸 ${nb}개를 먼저 정리해 주세요.`);return}
   if(S.room.h>=2700){toast('천고 270cm 이상은 시공할 수 없어요. 천고를 확인해 주세요.');return}
   const c=calc();if(!c.qty){toast('벽면 시스템 칸을 하나 이상 배치해 주세요.');return}
   const data={qty:c.qty,lengthCm:Math.round(c.L)/10,pillar:S.pillar,shelf:S.shelf,room:{w:S.room.w/10,d:S.room.d/10,h:S.room.h/10},
-    openings:(S.openings||[]).map(op=>op.kind==='cbox'?`커튼박스: ${WALLS[op.wall]} 벽, ${op.wall==='top'||op.wall==='bottom'?'D 벽':'A 벽'}에서 ${fmt(op.pos)}cm, 길이 ${fmt(op.w)}cm, 폭 ${fmt(op.depth||200)}cm, 천고 ${fmt(op.hc||S.room.h+150)}cm (들어가는 기둥 ${cboxPosts().filter(h=>h===(op.hc||S.room.h+150)).length}개)`:`${op.kind==='door'?'방문':'창문'}: ${WALLS[op.wall]} 벽, ${op.wall==='top'||op.wall==='bottom'?'D 벽':'A 벽'}에서 ${fmt(op.pos)}cm, 폭 ${fmt(op.w)}cm${op.kind==='window'?`, 바닥에서 ${fmt(op.sill??900)}cm, 높이 ${fmt(op.h??1200)}cm`:''}`),
+    openings:(S.openings||[]).map(op=>op.kind==='cbox'?`커튼박스: ${WALLS[op.wall]} 벽, ${op.wall==='top'||op.wall==='bottom'?WALLS.left+' 벽':WALLS.top+' 벽'}에서 ${fmt(op.pos)}cm, 길이 ${fmt(op.w)}cm, 폭 ${fmt(op.depth||200)}cm, 천고 ${fmt(op.hc||S.room.h+150)}cm (들어가는 기둥 ${cboxPosts().filter(h=>h===(op.hc||S.room.h+150)).length}개)`:`${op.kind==='door'?'방문':'창문'}: ${WALLS[op.wall]} 벽, ${op.wall==='top'||op.wall==='bottom'?WALLS.left+' 벽':WALLS.top+' 벽'}에서 ${fmt(op.pos)}cm, 폭 ${fmt(op.w)}cm${op.kind==='window'?`, 바닥에서 ${fmt(op.sill??900)}cm, 높이 ${fmt(op.h??1200)}cm`:''}`),
     bays:[...c.bays],opts:[...c.opts].sort((a,b)=>OPT_KEYS.indexOf(a[0])-OPT_KEYS.indexOf(b[0]))};
   if(STORE){const a=storeCart();a.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind:'design',title:'내가 배치한 드레스룸',at:Date.now()},data));
     try{localStorage.setItem(CART_KEY,JSON.stringify(a))}catch(e){toast('이 브라우저에서는 장바구니를 저장할 수 없어요.');return}
@@ -1185,9 +1224,9 @@ function applyRoom(){
   if(w<50||d<50||w>2000||d>2000){err.textContent='가로와 세로는 50cm에서 2,000cm 사이로 입력해 주세요.';return}
   if(h<200||h>300){err.textContent='천고는 200cm에서 300cm 사이로 입력해 주세요.';return}
   err.textContent='';snapshot();S.room={w:Math.round(w)*10,d:Math.round(d)*10,h:Math.round(h)*10};$('roomW').value=S.room.w/10;$('roomD').value=S.room.d/10;$('roomH').value=S.room.h/10;buildRoom();resetCam();refreshAll();
-  const nb=S.items.filter(outside).length;toast(nb?`방 크기를 바꿨어요. 벽 간격 2cm 밖으로 나간 칸이 ${nb}개 있어요.`:`방 크기를 ${fmt(S.room.w)} × ${fmt(S.room.d)}cm, 천고 ${fmt(S.room.h)}cm로 맞췄어요`);
+  const nb=S.items.filter(outside).length;toast(nb?`방 크기를 바꿨어요. 벽 간격 1cm 밖으로 나간 칸이 ${nb}개 있어요.`:`방 크기를 ${fmt(S.room.w)} × ${fmt(S.room.d)}cm, 천고 ${fmt(S.room.h)}cm로 맞췄어요`);
 }
-$('roomApply').onclick=applyRoom;['roomW','roomD','roomH'].forEach(id=>{$(id).addEventListener('keydown',e=>{if(e.key==='Enter')applyRoom()});$(id).addEventListener('input',()=>$('roomErr').textContent='')});
+$('awBtn').onclick=()=>setAWall((S.aw|0)+1);$('roomApply').onclick=applyRoom;['roomW','roomD','roomH'].forEach(id=>{$(id).addEventListener('keydown',e=>{if(e.key==='Enter')applyRoom()});$(id).addEventListener('input',()=>$('roomErr').textContent='')});
 function renderSwatches(){if(typeof renderCatalog==='function')renderCatalog();
   $('pillarSw').innerHTML=Object.entries(PILLAR).map(([k,v])=>`<button class="sw" data-p="${k}" aria-pressed="${S.pillar===k}"><i style="background:${v.hex}"></i>${v.name}</button>`).join('');
   $('shelfSw').innerHTML=Object.entries(SHELF).map(([k,v])=>`<button class="sw" data-s="${k}" aria-pressed="${S.shelf===k}"><i style="background:${v.hex}"></i>${v.name}</button>`).join('');
@@ -1328,7 +1367,7 @@ function readSets(){
 }
 function layoutReady(){
   if(!S.items.length){$('adminErr').textContent='먼저 평면도에 칸을 배치해 주세요.';return false}
-  if(S.items.some(bad)){$('adminErr').textContent='겹치거나, 벽 간격 2cm가 안 되거나, 옵션이 맞지 않는 칸을 먼저 정리해 주세요.';return false}
+  if(S.items.some(bad)){$('adminErr').textContent='겹치거나, 벽 간격 1cm가 안 되거나, 옵션이 맞지 않는 칸을 먼저 정리해 주세요.';return false}
   return true;
 }
 $('setRows').addEventListener('input',e=>{const r=e.target.closest('.srow');if(!r)return;const st=adminSets[+r.dataset.i];
@@ -1410,7 +1449,7 @@ $('adminSave').onclick=async()=>{
   }catch(e){}
 })();
 
-load();
+load();applyAWall();
 if(STORE){const q=new URLSearchParams(location.search);let used=false;
   if(PILLAR[q.get('pillar')]){S.pillar=q.get('pillar');used=true}if(SHELF[q.get('shelf')]){S.shelf=q.get('shelf');used=true}
   const si=q.get('set');if(si!=null&&SETS[+si]){used=true;setTimeout(()=>{$('setSel').value=+si;placeSet(+si)},0)}
@@ -1434,7 +1473,7 @@ $('shMake').onclick=async()=>{const pw=$('shPw').value,pw2=$('shPw2').value,err=
   if(pw!==pw2){err.textContent='비밀번호 두 칸이 서로 달라요.';$('shPw2').focus();return}
   try{const salt=b64u(crypto.getRandomValues(new Uint8Array(9)));
     const data={v:1,at:new Date().toISOString().slice(0,10),memo:$('shMemo').value.trim().slice(0,300),salt,ph:await sha(salt+pw),
-      S:{room:S.room,pillar:S.pillar,shelf:S.shelf,items:S.items.map(({id,type,w,w2,rot,x,y,o})=>({id,type,w,w2,rot,x,y,o})),openings:S.openings||[]}};
+      S:{room:S.room,pillar:S.pillar,shelf:S.shelf,items:S.items.map(({id,type,w,w2,rot,x,y,o})=>({id,type,w,w2,rot,x,y,o})),openings:S.openings||[],gv:G,aw:S.aw|0}};
     const url=location.origin+location.pathname+location.search+'#s='+await packShare(data);
     $('shLink').value=url;$('shOut').hidden=false;$('shLen').textContent=`링크 길이 ${url.length.toLocaleString('ko-KR')}자. 카카오톡이나 문자로 보내면 돼요. 비밀번호는 따로 알려 주세요.`;
     $('shCopy').hidden=false;$('shNative').hidden=!navigator.share;$('shMake').hidden=true;err.textContent='';$('shLink').select();
@@ -1456,7 +1495,7 @@ $('pvPw').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();
     READONLY=true;
     S.room=Object.assign({w:3400,d:2800,h:2300},d.S.room);if(PILLAR[d.S.pillar])S.pillar=d.S.pillar;if(SHELF[d.S.shelf])S.shelf=d.S.shelf;
     S.items=d.S.items.filter(it=>it&&TYPES[it.type]&&validItem({t:it.type,w:it.w,w2:it.w2,r:it.rot,x:it.x,y:it.y})).map(it=>Object.assign(it,{o:normO(it.type,it.o)}));
-    S.openings=(Array.isArray(d.S.openings)?d.S.openings:[]).filter(o=>o&&WALLS[o.wall]);
+    S.openings=(Array.isArray(d.S.openings)?d.S.openings:[]).filter(o=>o&&WALLS[o.wall]);S.g0=!!d.S.g0;S.gv=d.S.gv;migrateG(S);S.aw=d.S.aw|0;applyAWall();
     nextId=S.items.reduce((m,i)=>Math.max(m,i.id||0),0)+1;
     $('roMeta').textContent=[d.memo,d.at?`${d.at} 만듦`:''].filter(Boolean).join(' · ');
     syncInputs();applyColors();buildRoom();resetCam();setReadonly(true);
