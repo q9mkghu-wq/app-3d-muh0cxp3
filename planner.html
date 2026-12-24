@@ -481,13 +481,12 @@ function lum(hex){const n=parseInt(hex.slice(1),16),r=(n>>16&255)/255,g=(n>>8&25
 function normO(t,o){o=o||{};const a=ALLOW[t]||{},r={up:null,low:null,mir:false,cs:0};
   if(a.up&&a.up.includes(o.up))r.up=o.up;if(a.low&&a.low.includes(o.low))r.low=o.low;if(a.mir&&o.mir)r.mir=true;
   if(t==='corner')r.cs=Math.max(0,Math.min(2,o.cs|0));
-  if((t==='corner'||t==='shelf5')&&Array.isArray(o.sh)){const a=o.sh.map(Number).filter(v=>isFinite(v)&&v>=0&&v<=3500).map(v=>Math.round(v/10)*10).sort((x,y)=>x-y).slice(0,12);if(a.length){r.sh=a;if(t==='corner')r.cs=Math.max(0,a.length-3)}}
+  if(TYPES[t]&&(TYPES[t].kind==='bay'||TYPES[t].kind==='corner')&&Array.isArray(o.sh)){const a=o.sh.map(Number).filter(v=>isFinite(v)&&v>=0&&v<=3500).map(v=>Math.round(v/10)*10).sort((x,y)=>x-y).slice(0,12);if(a.length){r.sh=a;if(t==='corner')r.cs=Math.max(0,a.length-3)}}
   return r}
 /* 코너장·5단 선반장: 선반 높이 목록 (mm, 바닥에서). 사용자가 바꾼 값(o.sh)이 있으면 그것, 없으면 기본 */
 function shTop(){return Math.max(1500,S.room.h-210)}
 function shMax(){return S.room.h-60}
-function defaultSh(it){const top=shTop();if(it.type==='corner'){const a=[100,1100,top];if((it.o||{}).cs>=1)a.push(600);if((it.o||{}).cs>=2)a.push(1600);return a.sort((x,y)=>x-y)}
-  const g=(top-100)/4;return [0,1,2,3,4].map(i=>Math.round((100+i*g)/10)*10)}
+function defaultSh(it){const top=shTop();if(it.type==='corner'){const a=[100,1100,top];if((it.o||{}).cs>=1)a.push(600);if((it.o||{}).cs>=2)a.push(1600);return a.sort((x,y)=>x-y)}return bayLayoutDef(it).s.slice().sort((x,y)=>x-y)}
 function shelfList(it){const o=it.o||{};return Array.isArray(o.sh)&&o.sh.length?o.sh.map(v=>Math.min(shMax(),Math.max(30,v))):defaultSh(it)}
 const cSide=A=>A+CAPW;
 const FIXW={drawer3:800};
@@ -946,7 +945,7 @@ function bx(g,w,h,d,x,y,z,m){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d)
 function rodAB(g,a,b){const v=new THREE.Vector3().subVectors(b,a),r=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,v.length(),14),MAT.frame);r.position.copy(a).add(b).multiplyScalar(.5);r.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());g.add(r)}
 function pole(g,x,z,Hc){bx(g,Pm,Hc,Pm,x,Hc/2,z,MAT.frame);bx(g,Pm+0.014,0.03,Pm+0.014,x,0.015,z,MAT.frame);bx(g,Pm+0.014,0.03,Pm+0.014,x,Hc-0.015,z,MAT.frame)}
 function chestBox(g,w,h,d,x,y0,z,n){bx(g,w,h,d,x,y0+h/2,z,MAT.shelf);for(let i=1;i<n;i++)bx(g,w-0.01,0.006,0.004,x,y0+h*i/n,z+d/2,MAT.gap)}
-function bayLayout(it){const B=100,Hc=S.room.h,top=Math.max(1500,Hc-210),o=it.o||{};let s=[],r=[],up=null,low=null;
+function bayLayoutDef(it){const B=100,Hc=S.room.h,top=Math.max(1500,Hc-210),o=it.o||{};let s=[],r=[],up=null,low=null;
   const U=o.up?OPTS[o.up].h:0,Lh=o.low?OPTS[o.low].h:0;
   switch(it.type){
     case 'hang2':{const m=1100;s=[B,m,top];r=[top-60,U?m-t*1000-U-60:m-60];if(U)up={y0:m-t*1000-U,h:U};break}
@@ -955,12 +954,17 @@ function bayLayout(it){const B=100,Hc=S.room.h,top=Math.max(1500,Hc-210),o=it.o|
       if(Lh){low={y0:0,h:Lh};s=[Lh+50,top];r=[top-60];return{s,r,up,low}}
       const m=top-450;s=[B,m,top];r=[m-60];break}
     case 'drawer3':s=[690,top];r=[top-60];break;
-    case 'shelf5':s=shelfList(it);break;
+    case 'shelf5':{const g=(top-B)/4;s=[0,1,2,3,4].map(i=>Math.round((B+i*g)/10)*10);break}
   }
   if(Lh){low={y0:0,h:Lh};const ns=Lh+50;s=s.filter(y=>y!==B&&y>ns);
     if(!up&&s.length){const nx=Math.min(...s);if(nx-ns<700){s=s.filter(y=>y!==nx);r=r.filter(y=>!(y<nx&&y>ns))}}
     s.push(ns);s.sort((a,b)=>a-b);r=r.filter(y=>y>ns+350)}
   return{s,r,up,low}}
+function bayLayout(it){const d=bayLayoutDef(it),o=it.o||{};if(!(Array.isArray(o.sh)&&o.sh.length))return d;
+  const s=shelfList(it),ds=d.s.slice().sort((a,b)=>a-b),near=y=>s.reduce((b,v)=>Math.abs(v-y)<Math.abs(b-y)?v:b,s[0]),above=y=>ds.filter(v=>v>y).sort((a,b)=>a-b)[0];
+  const r=[];d.r.forEach(y=>{const a=above(y);if(a==null)return;const na=near(a),ny=na-(a-y);if(ny>350&&!r.includes(ny))r.push(ny)});
+  let up=d.up;if(up){const a=above(up.y0+up.h-1);if(a!=null){const na=near(a);up={y0:na-t*1000-up.h,h:up.h}}}
+  return{s,r,up,low:d.low,custom:true}}
 function cornerShape(Lu,Lv,Dd){const r=R_IN/1000,sh=new THREE.Shape();sh.moveTo(0,0);sh.lineTo(Lu,0);sh.lineTo(Lu,Dd);sh.lineTo(Dd+r,Dd);sh.absarc(Dd+r,Dd+r,r,-Math.PI/2,-Math.PI,true);sh.lineTo(Dd,Lv);sh.lineTo(0,Lv);sh.lineTo(0,0);return new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:false})}
 function buildModule(it){
   const PHs=poleHs(it).map(v=>v/1000);
@@ -1285,12 +1289,13 @@ function renderSel(){renderSelBar();
   else if(A){const ss=(id,label,list,cur)=>`<label class="field">${label}<select id="${id}"><option value="">없음</option>${list.map(k=>`<option value="${k}" ${cur===k?'selected':''}>${OPTS[k].name} (${OPTS[k].size})</option>`).join('')}</select></label>`;
     opt=`<div class="optbox">${A.up.length?ss('optUp','중간 옵션',A.up,it.o.up):''}${A.low.length?ss('optLow','바닥 옵션',A.low,it.o.low):''}
       <label class="check"><input type="checkbox" id="optMir" ${it.o.mir?'checked':''}> 인출식 거울 (${OPTS.pullMirror.size})</label></div>`}
-  if(it.type==='corner'||it.type==='shelf5'){const L=shelfList(it),R=[...L].map((v,i)=>({v,i})).reverse();
-    opt=`<div class="optbox shed"><div class="shed-h"><b>선반 높이</b><span class="muted">바닥에서 윗면까지(cm) · ${L.length}단</span></div>
+  if(T.kind==='bay'||T.kind==='corner'){const L=shelfList(it),R=[...L].map((v,i)=>({v,i})).reverse(),LB=T.kind==='bay'?bayLayout(it):null,lowTop=LB&&LB.low?LB.low.h:it.type==='drawer3'?640:0;
+    opt+=`<div class="optbox shed"><div class="shed-h"><b>선반 높이</b><span class="muted">바닥에서 윗면까지(cm) · ${L.length}단</span></div>
       ${R.map(({v,i},k)=>{const below=i>0?v-L[i-1]:v;return `<div class="shrow"><span class="shn">${L.length-k}</span><button class="btn" data-shd="${i},-50" aria-label="${L.length-k}번째 선반 5cm 내리기">▼5</button><button class="btn" data-shd="${i},-10" aria-label="1cm 내리기">▼1</button><input type="number" inputmode="numeric" step="1" data-shi="${i}" value="${v/10}" aria-label="${L.length-k}번째 선반 높이 cm"><button class="btn" data-shd="${i},10" aria-label="1cm 올리기">▲1</button><button class="btn" data-shd="${i},50" aria-label="5cm 올리기">▲5</button><button class="btn danger" data-shx="${i}" ${L.length<=1?'disabled':''} aria-label="이 선반 빼기">✕</button></div><span class="shgap muted">아래 간격 ${fmt(below)}cm</span>`}).join('')}
       <div class="acts"><button class="btn primary" id="shAdd">+ 선반 추가</button><button class="btn" id="shReset" ${it.o.sh?'':'disabled'}>기본으로</button></div>
-      ${it.type==='corner'?`<p class="muted" style="margin:0">기본 3단보다 많은 선반은 '코너선반 추가'로 계산돼요.</p>`:''}</div>`}
-  if(it.type==='drawer3')opt=`<p class="muted" style="margin:10px 0 0">3단 서랍장(${OPTS.drawer3.size})이 들어가는 칸이라 선반 폭이 80cm로 고정돼요.</p>`;
+      ${lowTop&&L.some(v=>v<lowTop+20)?`<p class="status bad" style="margin:0">아래 수납장(높이 ${fmt(lowTop)}cm)과 겹치는 선반이 있어요. ${fmt(lowTop+50)}cm 이상으로 올려 주세요.</p>`:''}
+      ${it.type==='corner'?`<p class="muted" style="margin:0">기본 3단보다 많은 선반은 '코너선반 추가'로 계산돼요.</p>`:T.kind==='bay'&&(LB.r.length||LB.up)?`<p class="muted" style="margin:0">옷봉과 중간 수납장은 가까운 선반 아래에 따라 붙어요. 옵션을 바꾸면 선반은 기본으로 돌아가요.</p>`:''}</div>`}
+  if(it.type==='drawer3')opt=`<p class="muted" style="margin:10px 0 0">3단 서랍장(${OPTS.drawer3.size})이 들어가는 칸이라 선반 폭이 80cm로 고정돼요.</p>`+opt;
   let st;
   if(outside(it))st='벽에서 1cm 이상 떨어져야 해요. 안쪽으로 옮겨 주세요.';
   else if(doorBlock(it))st='방문이 열리는 자리에 있어요. 옆으로 옮겨 주세요.';
@@ -1312,7 +1317,7 @@ function renderSel(){renderSelBar();
     const lo=T.kind==='corner'?CMIN:WMIN,hi=T.kind==='corner'?CMAX:WMAX,c=Math.min(hi,Math.max(lo,n));snapshot();if(T.kind==='corner')setArm(it,key,c);else it.w=c;clampIn(it);refreshAll();
     if(c!==n)toast(`선반은 ${lo/10}~${hi/10}cm 사이라서 ${fmt(c)}cm로 맞췄어요.`)};
   if($('selW'))$('selW').onchange=e=>onW('w',e);if($('selW2'))$('selW2').onchange=e=>onW('w2',e);
-  const setO=(k,v)=>{snapshot();it.o=normO(it.type,Object.assign({},it.o,{[k]:v}));refreshAll()};
+  const setO=(k,v)=>{snapshot();const no=Object.assign({},it.o,{[k]:v});if(k==='up'||k==='low')delete no.sh;it.o=normO(it.type,no);refreshAll()};
   if($('optUp'))$('optUp').onchange=e=>setO('up',e.target.value||null);
   if($('optLow'))$('optLow').onchange=e=>setO('low',e.target.value||null);
   if($('optMir'))$('optMir').onchange=e=>setO('mir',e.target.checked);
