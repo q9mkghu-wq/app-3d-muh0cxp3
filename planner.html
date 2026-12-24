@@ -92,6 +92,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .pane.full .stage{flex:1;min-height:0}
 .pane.full #three,.pane.full #plan{height:100%!important;max-height:none!important;min-height:0!important}
 .notebar{position:absolute;left:10px;top:10px;z-index:7;display:flex;gap:6px;align-items:center;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:6px 8px;box-shadow:0 4px 14px rgba(0,0,0,.18);max-width:calc(100% - 80px)}
+.notebar .nbh{font-size:11.5px;max-width:190px;line-height:1.3}
+@media (max-width:700px){.notebar .nbh{display:none}}
+.readonly .notebar .nbh{display:none}
 .notebar b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
 .notebar[hidden],.notehint[hidden]{display:none}
 .notehint{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;background:#D9412E;color:#fff;font-size:13px;font-weight:600;padding:7px 12px;border-radius:18px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.2)}
@@ -324,7 +327,8 @@ kbd{font:inherit;font-size:11.5px;border:1px solid var(--rule);border-bottom-wid
     <div class="pane">
       <div class="pane-h">3D 미리보기<span style="display:flex;gap:8px;align-items:center">3D에서도 끌 수 있어요 <button class="btn" id="noteBtn" aria-pressed="false" style="padding:3px 9px;font-size:12px" title="3D 도면의 원하는 곳을 눌러 화살표와 설명을 달아요">✎ 설명 달기</button><button class="btn" id="camReset" style="padding:3px 9px;font-size:12px">시점 초기화</button><button class="btn primary" id="fullBtn" aria-pressed="false" style="padding:3px 10px;font-size:12px">⛶ 전체화면</button></span></div>
       <div class="stage"><div id="three"></div>
-      <div class="notebar" id="noteBar" hidden><b id="noteBarT"></b><button class="btn" id="noteEdit">고치기</button><button class="btn danger" id="noteDel">삭제</button><button class="btn" id="noteX" aria-label="닫기">✕</button></div>
+      <div class="notebar" id="noteBar" hidden><b id="noteBarT"></b><span class="muted nbh">글씨를 끌면 옮겨지고, 노란 점을 끌면 화살표 끝을 맞춰요</span><button class="btn" id="noteEdit">고치기</button><button class="btn danger" id="noteDel">삭제</button><button class="btn" id="noteX" aria-label="닫기">✕</button></div>
+      <canvas id="loupe3" class="ph-loupe" width="320" height="320" hidden></canvas>
       <div class="notehint" id="noteHint" hidden>설명을 달 곳을 눌러 주세요 · 돌려 보려면 끌면 돼요</div>
       <div class="zoomctl" role="group" aria-label="3D 확대"><button data-cz="in" aria-label="가까이">＋</button><button data-cz="out" aria-label="멀리">－</button></div>
       <div class="nudge" data-nudge hidden role="group" aria-label="선택한 것 미세 이동"></div></div>
@@ -1094,15 +1098,25 @@ function noteSprite(n,txt,k,on){const c=document.createElement('canvas'),x=c.get
   x.fillStyle=on?'#1C1A17':NOTE_C;const r=36;x.beginPath();x.moveTo(r,4);x.lineTo(w-r,4);x.arc(w-r,40,36,-Math.PI/2,Math.PI/2);x.lineTo(r,76);x.arc(r,40,36,Math.PI/2,Math.PI*1.5);x.fill();
   if(on){x.strokeStyle='#FFD43B';x.lineWidth=6;x.stroke()}x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.fillText(label,w/2,43,w-30);
   const tex=new THREE.CanvasTexture(c);tex.minFilter=THREE.LinearFilter;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,transparent:true}));
-  const h=0.2*k;sp.scale.set(h*w/80,h,1);sp.renderOrder=12;sp.center.set(.5,0);return sp}
-function buildNotes(){const key=JSON.stringify(S.notes||[])+'|'+selNote+'|'+S.room.w+'x'+S.room.d;if(key===noteKey)return;noteKey=key;
-  if(noteGroup)scene.remove(noteGroup);noteGroup=new THREE.Group();const k=Math.max(1,Math.max(S.room.w,S.room.d)/3000);
+  const h=0.2*k;sp.scale.set(h*w/80,h,1);sp.renderOrder=12;return sp}
+let noteObjs=new Map();
+const noteK=()=>Math.max(1,Math.max(S.room.w,S.room.d)/3000);
+const noteLab=nt=>Array.isArray(nt.l)&&nt.l.length===3?nt.l:[nt.p[0],nt.p[1]+0.42*noteK(),nt.p[2]];
+function placeNote(nt){const o=noteObjs.get(nt.id);if(!o)return;const P=new THREE.Vector3(...nt.p),L=new THREE.Vector3(...noteLab(nt)),k=noteK();
+  o.sp.position.copy(L);o.ln.geometry.setFromPoints([L,P]);const dir=P.clone().sub(L);const len=dir.length()||1;dir.normalize();
+  o.cone.position.copy(P).addScaledVector(dir,-0.06*k);o.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),dir);o.dot.position.copy(P);if(o.hd){o.hd.position.copy(P);o.hit.position.copy(P)}}
+function buildNotes(){const key=JSON.stringify((S.notes||[]).map(n=>[n.id,n.t]))+'|'+selNote+'|'+S.room.w+'x'+S.room.d;
+  if(key===noteKey){(S.notes||[]).forEach(placeNote);return}noteKey=key;
+  if(noteGroup)scene.remove(noteGroup);noteGroup=new THREE.Group();noteObjs=new Map();const k=noteK();
   const mat=new THREE.LineBasicMaterial({color:0xD9412E,depthTest:false,transparent:true}),cm=new THREE.MeshBasicMaterial({color:0xD9412E,depthTest:false,transparent:true});
-  (S.notes||[]).forEach((nt,i)=>{const P=new THREE.Vector3(...nt.p),L=P.clone().add(new THREE.Vector3(0,0.42*k,0));
-    const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([L,P]),mat);ln.renderOrder=11;noteGroup.add(ln);
-    const cone=new THREE.Mesh(new THREE.ConeGeometry(0.03*k,0.09*k,14),cm);cone.position.copy(P).add(new THREE.Vector3(0,0.045*k,0));cone.rotation.x=Math.PI;cone.renderOrder=11;noteGroup.add(cone);
-    const dot=new THREE.Mesh(new THREE.SphereGeometry(0.014*k,10,8),cm);dot.position.copy(P);dot.renderOrder=11;noteGroup.add(dot);
-    const sp=noteSprite(i+1,nt.t,k,selNote===nt.id);sp.position.copy(L);sp.userData.noteId=nt.id;noteGroup.add(sp)});
+  (S.notes||[]).forEach((nt,i)=>{const on=selNote===nt.id;
+    const ln=new THREE.Line(new THREE.BufferGeometry(),mat);ln.renderOrder=11;noteGroup.add(ln);
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(0.042*k,0.12*k,14),cm);cone.renderOrder=11;noteGroup.add(cone);
+    const dot=new THREE.Mesh(new THREE.SphereGeometry(0.012*k,10,8),cm);dot.renderOrder=11;noteGroup.add(dot);
+    const sp=noteSprite(i+1,nt.t,k,on);sp.userData.noteId=nt.id;noteGroup.add(sp);
+    let hd=null,hit=null;if(on&&!READONLY){hd=new THREE.Mesh(new THREE.SphereGeometry(0.03*k,16,12),new THREE.MeshBasicMaterial({color:0xFFD43B,depthTest:false,transparent:true,opacity:.85}));hd.renderOrder=13;noteGroup.add(hd);
+      hit=new THREE.Mesh(new THREE.SphereGeometry(0.09*k,10,8),new THREE.MeshBasicMaterial({visible:false}));hit.userData.tipOf=nt.id;noteGroup.add(hit)}
+    noteObjs.set(nt.id,{sp,ln,cone,dot,hd,hit});placeNote(nt)});
   scene.add(noteGroup);renderNoteBar()}
 function renderNoteBar(){const nt=(S.notes||[]).find(n=>n.id===selNote),bar=$('noteBar');if(!nt){bar.hidden=true;return}
   const i=S.notes.indexOf(nt);$('noteBarT').textContent=`${circ(i+1)} ${nt.t}`;bar.hidden=false}
@@ -1115,7 +1129,14 @@ $('noteDlg').addEventListener('close',()=>{notePend=null});
 $('noteEdit').onclick=()=>{const nt=(S.notes||[]).find(n=>n.id===selNote);if(!nt||READONLY)return;askNote(nt.t,t=>{snapshot();nt.t=t;refreshAll()})};
 $('noteDel').onclick=()=>{if(READONLY)return;const i=(S.notes||[]).findIndex(n=>n.id===selNote);if(i<0)return;snapshot();S.notes.splice(i,1);selNote=null;refreshAll();toast('설명을 지웠어요.')};
 $('noteX').onclick=()=>{selNote=null;noteKey='';buildNotes()};
+function pickTip(){if(!noteGroup)return null;const hs=noteGroup.children.filter(o=>o.userData.tipOf);if(!hs.length)return null;const h=ray.intersectObjects(hs,false)[0];return h?h.object.userData.tipOf:null}
 function pickNote(){if(!noteGroup)return null;const h=ray.intersectObjects(noteGroup.children.filter(o=>o.isSprite),false)[0];return h?h.object.userData.noteId:null}
+const lp3=()=>$('loupe3');
+function loupe3(e){const c=R.domElement,r=c.getBoundingClientRect(),sc=c.width/r.width,lc=lp3(),x=lc.getContext('2d'),Zm=3,D=160,src=D/Zm*sc,sx=(e.clientX-r.left)*sc,sy=(e.clientY-r.top)*sc;
+  placeCam();R.render(scene,cam);x.fillStyle='#E6E4DF';x.fillRect(0,0,320,320);x.drawImage(c,sx-src/2,sy-src/2,src,src,0,0,320,320);
+  [['rgba(255,255,255,.95)',3],['rgba(0,0,0,.85)',1]].forEach(([col,lw])=>{x.strokeStyle=col;x.lineWidth=lw;x.beginPath();x.moveTo(160,115);x.lineTo(160,205);x.moveTo(115,160);x.lineTo(205,160);x.stroke()});
+  let L=e.clientX-80,T=e.clientY-80-130;if(T<8)T=e.clientY+70;L=Math.max(8,Math.min(innerWidth-168,L));lc.style.left=L+'px';lc.style.top=T+'px';lc.hidden=false}
+let noteDrag=null;
 function surfacePt(){const objs=[...itemsRoot.children,roomMesh,floorMesh].filter(Boolean);const h=ray.intersectObjects(objs,true).find(x=>x.object.type==='Mesh');return h?h.point:null}
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),floorPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 function setNdc(e){const r=box3.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam)}
@@ -1125,9 +1146,13 @@ const ptr3=new Map();let pinch3=null;
 const d3=()=>{const a=[...ptr3.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1};
 box3.addEventListener('pointerdown',e=>{
   ptr3.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptr3.size>=2){cancelGesture();orbit=null;pinch3={d0:d3(),r0:orb.r};refreshAll();return}
+  if(ptr3.size>=2){cancelGesture();if(noteDrag){if(noteDrag.moved&&hist.length){S=JSON.parse(hist.pop());noteKey=''}else hist.pop();noteDrag=null;lp3().hidden=true}orbit=null;pinch3={d0:d3(),r0:orb.r};refreshAll();return}
   setNdc(e);box3.setPointerCapture(e.pointerId);
-  {const nid=pickNote();if(nid!=null){selNote=nid;sel=null;selO=null;noteKey='';refreshAll();orbit={x:e.clientX,y:e.clientY,moved:false,keep:true};return}}
+  if(!READONLY){const tid=pickTip();if(tid!=null){snapshot();noteDrag={k:'tip',id:tid,pid:e.pointerId,moved:false};loupe3(e);return}}
+  {const nid=pickNote();if(nid!=null){if(selNote!==nid){selNote=nid;sel=null;selO=null;noteKey='';refreshAll()}
+    if(!READONLY){const nt=S.notes.find(n=>n.id===nid),L=new THREE.Vector3(...noteLab(nt)),nrm=new THREE.Vector3();cam.getWorldDirection(nrm);
+      const pl=new THREE.Plane().setFromNormalAndCoplanarPoint(nrm,L),hp=new THREE.Vector3();ray.ray.intersectPlane(pl,hp);snapshot();noteDrag={k:'lab',id:nid,pid:e.pointerId,pl,off:L.clone().sub(hp||L),moved:false}}
+    return}}
   if(noteMode){orbit={x:e.clientX,y:e.clientY,moved:false,note:true,e0:{clientX:e.clientX,clientY:e.clientY}};return}
   const hit=ray.intersectObjects(itemsRoot.children,true).find(h=>h.object.type==='Mesh');
   if(hit){let o=hit.object;while(o&&o.userData.id==null)o=o.parent;const it=o&&get(o.userData.id);const p=floorPt();
@@ -1137,11 +1162,17 @@ box3.addEventListener('pointerdown',e=>{
 box3.addEventListener('pointermove',e=>{
   if(ptr3.has(e.pointerId))ptr3.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pinch3){if(ptr3.size>=2)orb.r=Math.min(30,Math.max(1.5,pinch3.r0*pinch3.d0/d3()));return}
+  if(noteDrag&&e.pointerId===noteDrag.pid){setNdc(e);const nt=S.notes.find(n=>n.id===noteDrag.id);if(!nt)return;noteDrag.moved=true;
+    if(noteDrag.k==='tip'){if(!nt.l)nt.l=noteLab(nt);const v=noteGroup.visible;noteGroup.visible=false;const P=surfacePt();noteGroup.visible=v;if(P)nt.p=[+P.x.toFixed(3),+P.y.toFixed(3),+P.z.toFixed(3)];placeNote(nt);loupe3(e)}
+    else{const hp=new THREE.Vector3();if(ray.ray.intersectPlane(noteDrag.pl,hp)){hp.add(noteDrag.off);nt.l=[+hp.x.toFixed(3),+hp.y.toFixed(3),+hp.z.toFixed(3)];placeNote(nt)}}
+    return}
   if(drag&&drag.src==='3d'){setNdc(e);const p=floorPt();if(p)moveDrag(p.x,p.y,110);return}
   if(orbit){const dx=e.clientX-orbit.x,dy=e.clientY-orbit.y;if(Math.abs(dx)+Math.abs(dy)>2)orbit.moved=true;orb.th-=dx*0.008;orb.ph=Math.min(1.45,Math.max(0.08,orb.ph+dy*0.008));orbit.x=e.clientX;orbit.y=e.clientY}
 });
-const end3=e=>{ptr3.delete(e.pointerId);if(pinch3){if(ptr3.size<2)pinch3=null;return}box3.style.cursor='';if(drag&&drag.src==='3d'){endDrag();return}if(orbit&&!orbit.moved&&orbit.note){setNdc(orbit.e0);const P=surfacePt();orbit=null;if(!P){toast('방 안쪽(벽·바닥·선반)을 눌러 주세요.');return}
-    const p=[+P.x.toFixed(3),+P.y.toFixed(3),+P.z.toFixed(3)];askNote('',t=>{snapshot();S.notes=S.notes||[];const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);S.notes.push({id,p,t});selNote=id;refreshAll()});return}
+const end3=e=>{ptr3.delete(e.pointerId);lp3().hidden=true;
+  if(noteDrag&&e.pointerId===noteDrag.pid){const m=noteDrag.moved;noteDrag=null;if(!m)hist.pop();refreshAll();return}
+  if(pinch3){if(ptr3.size<2)pinch3=null;return}box3.style.cursor='';if(drag&&drag.src==='3d'){endDrag();return}if(orbit&&!orbit.moved&&orbit.note){setNdc(orbit.e0);const P=surfacePt();orbit=null;if(!P){toast('방 안쪽(벽·바닥·선반)을 눌러 주세요.');return}
+    const p=[+P.x.toFixed(3),+P.y.toFixed(3),+P.z.toFixed(3)];askNote('',t=>{snapshot();S.notes=S.notes||[];const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);S.notes.push({id,p,l:[p[0],+(p[1]+0.42*noteK()).toFixed(3),p[2]],t});selNote=id;refreshAll()});return}
   if(orbit&&!orbit.moved&&!orbit.keep&&(sel!==null||selO!==null||selNote!==null)){sel=null;selO=null;selNote=null;refreshAll()}orbit=null};
 box3.addEventListener('pointerup',end3);box3.addEventListener('pointercancel',end3);
 svg.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const P=toMM(e);setZoom(Z.k*Math.exp(-e.deltaY*0.01),P,e.clientX,e.clientY)},{passive:false});
@@ -1468,7 +1499,7 @@ function bindFull(fb,pane,after){let on=false;
     else{if(fsEl()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}set(false)}};
   const fc=()=>{if(!fsEl()&&on)set(false)};document.addEventListener('fullscreenchange',fc);document.addEventListener('webkitfullscreenchange',fc);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&on&&!fsEl())set(false)})}
-bindFull($('fullBtn'),$('three').closest('.pane'),size3);window.__pq=k=>({Z,orb,sel,S})[k];bindFull($('fullPlan'),$('plan').closest('.pane'),()=>renderPlan());
+bindFull($('fullBtn'),$('three').closest('.pane'),size3);window.__pq=k=>({Z,orb,sel,S,get noteObjs(){return noteObjs},get selNote(){return selNote}})[k];bindFull($('fullPlan'),$('plan').closest('.pane'),()=>renderPlan());
 $('addDoor').onclick=()=>addOpening('door');$('addCbox').onclick=()=>addOpening('cbox');$('addWin').onclick=()=>addOpening('window');
 document.addEventListener('keydown',e=>{
   if(e.target.matches&&e.target.matches('input,select,textarea'))return;
@@ -1798,7 +1829,7 @@ $('pvPw').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();
     READONLY=true;
     S.room=Object.assign({w:3400,d:2800,h:2300},d.S.room);if(PILLAR[d.S.pillar])S.pillar=d.S.pillar;if(SHELF[d.S.shelf])S.shelf=d.S.shelf;
     S.items=d.S.items.filter(it=>it&&TYPES[it.type]&&validItem({t:it.type,w:it.w,w2:it.w2,r:it.rot,x:it.x,y:it.y})).map(it=>Object.assign(it,{o:normO(it.type,it.o)}));
-    S.openings=(Array.isArray(d.S.openings)?d.S.openings:[]).filter(o=>o&&WALLS[o.wall]);S.g0=!!d.S.g0;S.gv=d.S.gv;migrateG(S);S.aw=d.S.aw|0;applyAWall();S.notes=(Array.isArray(d.S.notes)?d.S.notes:[]).filter(n=>n&&Array.isArray(n.p)&&n.p.length===3&&typeof n.t==='string');
+    S.openings=(Array.isArray(d.S.openings)?d.S.openings:[]).filter(o=>o&&WALLS[o.wall]);S.g0=!!d.S.g0;S.gv=d.S.gv;migrateG(S);S.aw=d.S.aw|0;applyAWall();S.notes=(Array.isArray(d.S.notes)?d.S.notes:[]).filter(n=>n&&Array.isArray(n.p)&&n.p.length===3&&typeof n.t==='string').map(n=>({id:n.id||Math.random().toString(36).slice(2,8),p:n.p,l:Array.isArray(n.l)&&n.l.length===3?n.l:undefined,t:n.t}));
     nextId=S.items.reduce((m,i)=>Math.max(m,i.id||0),0)+1;
     $('roMeta').textContent=[d.memo,d.at?`${d.at} 만듦`:''].filter(Boolean).join(' · ');
     syncInputs();applyColors();buildRoom();resetCam();setReadonly(true);
